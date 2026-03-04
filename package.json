@@ -4,7 +4,7 @@
     "description": "A TypeScript-first IMAP client for Node.js",
     "author": "Brian White <mscdex@mscdex.net>",
     "license": "MIT",
-    "type": "module",
+    "type": "commonjs",
     "main": "./lib/Connection.js",
     "types": "./lib/Connection.d.ts",
     "exports": {
@@ -23,7 +23,7 @@
         "build": "tsc -p tsconfig.json",
         "clean": "node -e \"require('fs').rmSync('lib',{recursive:true,force:true})\"",
         "prepublishOnly": "npm run clean && npm run build && npm test",
-        "test": "npm run build && node --loader ts-node/esm/transpile-only --test test/test-*.ts"
+        "test": "npm run build && node -r ts-node/register/transpile-only --test test/test-*.ts"
     },
     "engines": {
         "node": ">=18.0.0"
