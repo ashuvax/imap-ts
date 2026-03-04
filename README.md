@@ -1,7 +1,7 @@
 Description
 ===========
 
-node-imap is an IMAP client module for [node.js](http://nodejs.org/).
+imap-ts is an IMAP client module for [node.js](http://nodejs.org/), maintained as a TypeScript-first fork.
 
 This module does not perform any magic such as auto-decoding of messages/attachments or parsing of email addresses (node-imap leaves all mail header values as-is).
 
@@ -11,7 +11,7 @@ An upgrade guide from node-imap v0.7.x to v0.8.x can be found [here](https://git
 Requirements
 ============
 
-* [node.js](http://nodejs.org/) -- v10.0.0 or newer
+* [node.js](http://nodejs.org/) -- v18.0.0 or newer
 
 * An IMAP server to connect to -- tested with gmail
 
@@ -19,7 +19,7 @@ Requirements
 Installation
 ============
 
-    npm install imap
+    npm install imap-ts
 
 Examples
 ========
@@ -27,7 +27,7 @@ Examples
 * Fetch the 'date', 'from', 'to', 'subject' message headers and the message structure of the first 3 messages in the Inbox:
 
 ```javascript
-var Imap = require('imap'),
+var Imap = require('imap-ts'),
     inspect = require('util').inspect;
 
 var imap = new Imap({
@@ -312,7 +312,7 @@ It should be noted however that the IMAP server can limit which flags can be per
 Additional custom flags may be provided by the server. If available, these will also be listed in the mailbox's **permFlags**.
 
 
-require('imap') returns one object: **Connection**.
+require('imap-ts') returns one object: **Connection**.
 
 
 Connection Events
@@ -389,6 +389,7 @@ Connection Instance Methods
     * **tls** - _boolean_ - Perform implicit TLS connection? **Default:** false
     * **tlsOptions** - _object_ - Options object to pass to tls.connect() **Default:** (none)
     * **autotls** - _string_ - Set to 'always' to always attempt connection upgrades via STARTTLS, 'required' only if upgrading is required, or 'never' to never attempt upgrading. **Default:** 'never'
+    * **allowInsecureAuth** - _boolean_ - Allow authentication without TLS/STARTTLS (not recommended). By default, authentication over insecure remote connections is rejected. **Default:** false
     * **connTimeout** - _integer_ - Number of milliseconds to wait for a connection to be established. **Default:** 10000
     * **authTimeout** - _integer_ - Number of milliseconds to wait to be authenticated after a connection has been established. **Default:** 5000
     * **socketTimeout** - _integer_ - The timeout set for the socket created when communicating with the IMAP server. If not set, the socket will not have a timeout. **Default:** 0

@@ -21,6 +21,8 @@
 - Prefer arrow functions over `function` when it does not harm readability or behavior.
 - Keep code as short as possible while staying clear, clean, and understandable.
 - Preserve all current functionality and runtime compatibility during refactors.
+- Dont use `any` or `unknown` types; prefer precise typings and type inference.
+- Avoid unnecessary type assertions (`as`).
 
 ## Release Goals
 - Build from `src/` into `lib/`.
