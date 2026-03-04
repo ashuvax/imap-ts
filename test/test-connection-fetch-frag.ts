@@ -1,81 +1,85 @@
-var assert = require('assert'),
-    net = require('net'),
-    Imap = require('../src/Connection'),
-    result;
+import assert from 'node:assert/strict';
+import { createServer } from 'node:net';
+import Imap from '../lib/Connection';
 
-var CRLF = '\r\n';
+const CRLF = '\r\n';
 
-var RESPONSES = [
+const responses = [
   ['* CAPABILITY IMAP4rev1 UNSELECT IDLE NAMESPACE QUOTA CHILDREN',
-   'A0 OK Thats all she wrote!',
-   ''
+    'A0 OK Thats all she wrote!',
+    ''
   ].join(CRLF),
   ['* CAPABILITY IMAP4rev1 UNSELECT IDLE NAMESPACE QUOTA CHILDREN UIDPLUS MOVE',
-   'A1 OK authenticated (Success)',
-   ''
+    'A1 OK authenticated (Success)',
+    ''
   ].join(CRLF),
   ['* NAMESPACE (("" "/")) NIL NIL',
-   'A2 OK Success',
-   ''
+    'A2 OK Success',
+    ''
   ].join(CRLF),
   ['* LIST (\\Noselect) "/" "/"',
-   'A3 OK Success',
-   ''
+    'A3 OK Success',
+    ''
   ].join(CRLF),
   ['* FLAGS (\\Answered \\Flagged \\Draft \\Deleted \\Seen)',
-   '* OK [PERMANENTFLAGS ()] Flags permitted.',
-   '* OK [UIDVALIDITY 2] UIDs valid.',
-   '* 685 EXISTS',
-   '* 0 RECENT',
-   '* OK [UIDNEXT 4422] Predicted next UID.',
-   'A4 OK [READ-ONLY] INBOX selected. (Success)',
-   ''
+    '* OK [PERMANENTFLAGS ()] Flags permitted.',
+    '* OK [UIDVALIDITY 2] UIDs valid.',
+    '* 685 EXISTS',
+    '* 0 RECENT',
+    '* OK [UIDNEXT 4422] Predicted next UID.',
+    'A4 OK [READ-ONLY] INBOX selected. (Success)',
+    ''
   ].join(CRLF),
   ['* 1 FETCH (UID 1)',
-   '* 1 FETCH (INTERNALDATE "05-Sep-2004 00:38:03 +0000")',
-   '* 1 FETCH (FLAGS (\\Seen))',
-   'A5 OK Success',
-   ''
+    '* 1 FETCH (INTERNALDATE "05-Sep-2004 00:38:03 +0000")',
+    '* 1 FETCH (FLAGS (\\Seen))',
+    'A5 OK Success',
+    ''
   ].join(CRLF),
   ['* BYE LOGOUT Requested',
-   'A6 OK good day (Success)',
-   ''
+    'A6 OK good day (Success)',
+    ''
   ].join(CRLF)
 ];
 
-var srv = net.createServer(function(sock) {
-  sock.write('* OK asdf\r\n');
-  var buf = '', lines;
-  sock.on('data', function(data) {
-    buf += data.toString('utf8');
-    if (buf.indexOf(CRLF) > -1) {
-      lines = buf.split(CRLF);
-      buf = lines.pop();
-      lines.forEach(function() {
-        sock.write(RESPONSES.shift());
+let attrsResult: unknown;
+
+const server = createServer((socket: any) => {
+  socket.write('* OK asdf\r\n');
+  let pending = '';
+  socket.on('data', (chunk: Buffer) => {
+    pending += chunk.toString('utf8');
+    if (pending.includes(CRLF)) {
+      const lines = pending.split(CRLF);
+      pending = lines.pop() ?? '';
+      lines.forEach(() => {
+        socket.write(responses.shift() ?? '');
       });
     }
   });
 });
-srv.listen(0, '127.0.0.1', function() {
-  var port = srv.address().port;
-  var imap = new Imap({
+server.listen(0, '127.0.0.1', () => {
+  const address = server.address();
+  if (!address || typeof address === 'string')
+    throw new Error('Expected TCP server address');
+
+  const imap = Reflect.construct(Imap, [{
     user: 'foo',
     password: 'bar',
     host: '127.0.0.1',
-    port: port,
+    port: address.port,
     keepalive: false
-  });
-  imap.on('ready', function() {
-    imap.openBox('INBOX', true, function() {
-      var f = imap.seq.fetch(1);
-      f.on('message', function(m) {
-        m.once('attributes', function(attrs) {
-          result = attrs;
+  }]);
+  imap.on('ready', () => {
+    imap.openBox('INBOX', true, () => {
+      const fetchReq = imap.seq.fetch(1);
+      fetchReq.on('message', (message: any) => {
+        message.once('attributes', (attrs: unknown) => {
+          attrsResult = attrs;
         });
       });
-      f.on('end', function() {
-        srv.close();
+      fetchReq.on('end', () => {
+        server.close();
         imap.end();
       });
     });
@@ -83,10 +87,11 @@ srv.listen(0, '127.0.0.1', function() {
   imap.connect();
 });
 
-process.once('exit', function() {
-  assert.deepEqual(result, {
+process.once('exit', () => {
+  assert.deepEqual(attrsResult, {
     uid: 1,
     date: new Date('05-Sep-2004 00:38:03 +0000'),
-    flags: [ '\\Seen' ]
+    flags: ['\\Seen']
   });
 });
+export { };

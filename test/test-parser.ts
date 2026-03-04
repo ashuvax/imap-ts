@@ -541,3 +541,5 @@ var CR = '\r', LF = '\n', CRLF = CR + LF;
 function makeMsg(what, msg) {
   return '[' + what + ']: ' + msg;
 }
+
+export {};

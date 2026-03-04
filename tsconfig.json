@@ -1,20 +1,16 @@
 {
     "compilerOptions": {
         "target": "ES2019",
-        "module": "commonjs",
-        "moduleResolution": "node",
+        "module": "NodeNext",
+        "moduleResolution": "NodeNext",
         "rootDir": "src",
         "outDir": "lib",
         "declaration": true,
-        "esModuleInterop": true,
-        "strict": false,
-        "noImplicitAny": false,
-        "noImplicitThis": false,
-        "strictNullChecks": false,
-        "noUncheckedIndexedAccess": false,
-        "exactOptionalPropertyTypes": false,
-        "skipLibCheck": true,
-        "forceConsistentCasingInFileNames": true
+        "strict": true,
+        "noImplicitOverride": true,
+        "noUncheckedIndexedAccess": true,
+        "exactOptionalPropertyTypes": true,
+        "noPropertyAccessFromIndexSignature": true
     },
     "include": [
         "src/**/*.ts"

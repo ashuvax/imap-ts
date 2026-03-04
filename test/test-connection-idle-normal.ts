@@ -1,54 +1,56 @@
-var assert = require('assert'),
-    net = require('net'),
-    Imap = require('../src/Connection');
+import assert from 'node:assert/strict';
+import { createServer } from 'node:net';
+import Imap from '../lib/Connection';
 
-var result, body = '', bodyInfo;
+let result: unknown;
+let body = '';
+let bodyInfo: unknown;
 
-var CRLF = '\r\n';
+const CRLF = '\r\n';
 
-var RESPONSES = [
+const RESPONSES = [
   ['* CAPABILITY IMAP4rev1 UNSELECT IDLE NAMESPACE QUOTA CHILDREN',
-   'A0 OK Thats all she wrote!',
-   ''
+    'A0 OK Thats all she wrote!',
+    ''
   ].join(CRLF),
   ['* CAPABILITY IMAP4rev1 UNSELECT IDLE NAMESPACE QUOTA CHILDREN UIDPLUS MOVE',
-   'A1 OK authenticated (Success)',
-   ''
+    'A1 OK authenticated (Success)',
+    ''
   ].join(CRLF),
   ['* NAMESPACE (("" "/")) NIL NIL',
-   'A2 OK Success',
-   ''
+    'A2 OK Success',
+    ''
   ].join(CRLF),
   ['* LIST (\\Noselect) "/" "/"',
-   'A3 OK Success',
-   ''
+    'A3 OK Success',
+    ''
   ].join(CRLF),
   ['* FLAGS (\\Answered \\Flagged \\Draft \\Deleted \\Seen)',
-   '* OK [PERMANENTFLAGS ()] Flags permitted.',
-   '* OK [UIDVALIDITY 2] UIDs valid.',
-   '* 685 EXISTS',
-   '* 0 RECENT',
-   '* OK [UIDNEXT 4422] Predicted next UID.',
-   'A4 OK [READ-ONLY] INBOX selected. (Success)',
-   ''
+    '* OK [PERMANENTFLAGS ()] Flags permitted.',
+    '* OK [UIDVALIDITY 2] UIDs valid.',
+    '* 685 EXISTS',
+    '* 0 RECENT',
+    '* OK [UIDNEXT 4422] Predicted next UID.',
+    'A4 OK [READ-ONLY] INBOX selected. (Success)',
+    ''
   ].join(CRLF),
   ['* 1 FETCH (UID 1)',
-   '* 1 FETCH (INTERNALDATE "05-Sep-2004 00:38:03 +0000" UID 1000)',
-   '* 1 FETCH (BODY[TEXT] "IMAP is terrible")',
-   '* 1 FETCH (FLAGS (\\Seen))',
-   'A5 OK Success',
-   ''
+    '* 1 FETCH (INTERNALDATE "05-Sep-2004 00:38:03 +0000" UID 1000)',
+    '* 1 FETCH (BODY[TEXT] "IMAP is terrible")',
+    '* 1 FETCH (FLAGS (\\Seen))',
+    'A5 OK Success',
+    ''
   ].join(CRLF),
   ['* STATUS test (MESSAGES 231 RECENT 0 UNSEEN 0 UIDVALIDITY 123 UIDNEXT 442)',
-   'A6 OK STATUS completed',
-   ''
+    'A6 OK STATUS completed',
+    ''
   ].join(CRLF),
   ['* BYE LOGOUT Requested',
-   'A7 OK good day (Success)',
-   ''
+    'A7 OK good day (Success)',
+    ''
   ].join(CRLF)
 ];
-var EXPECTED = [
+const EXPECTED = [
   'A0 CAPABILITY',
   'A1 LOGIN "foo" "bar"',
   'A2 NAMESPACE',
@@ -61,25 +63,25 @@ var EXPECTED = [
   'A7 LOGOUT'
 ];
 
-var exp = -1,
-    res = -1,
-    sentCont = false;
+let exp = -1;
+let res = -1;
+let sentCont = false;
 
-var srv = net.createServer(function(sock) {
+const srv = createServer(function (sock) {
   sock.write('* OK asdf\r\n');
   var buf = '', lines;
-  sock.on('data', function(data) {
+  sock.on('data', function (data) {
     buf += data.toString('utf8');
     if (buf.indexOf(CRLF) > -1) {
       lines = buf.split(CRLF);
-      buf = lines.pop();
-      lines.forEach(function(l) {
+      buf = lines.pop() ?? '';
+      lines.forEach(function (l) {
         assert(l === EXPECTED[++exp], 'Unexpected client request: ' + l);
         if (l === 'DONE') {
           assert(sentCont, 'DONE seen before continuation sent');
           sock.write('IDLE ok\r\n');
         } else if (l === 'IDLE IDLE') {
-          setTimeout(function() {
+          setTimeout(function () {
             sentCont = true;
             sock.write('+ idling\r\n');
           }, 100);
@@ -91,34 +93,36 @@ var srv = net.createServer(function(sock) {
     }
   });
 });
-srv.listen(0, '127.0.0.1', function() {
-  var port = srv.address().port;
-  var imap = new Imap({
+srv.listen(0, '127.0.0.1', function () {
+  const address = srv.address();
+  if (!address || typeof address === 'string')
+    throw new Error('Expected TCP server address');
+  const imap = Reflect.construct(Imap, [{
     user: 'foo',
     password: 'bar',
     host: '127.0.0.1',
-    port: port,
+    port: address.port,
     keepalive: true
-  });
-  imap.on('ready', function() {
+  }]);
+  imap.on('ready', function () {
     srv.close();
-    imap.openBox('INBOX', true, function() {
+    imap.openBox('INBOX', true, function () {
       var f = imap.seq.fetch(1, { bodies: ['TEXT'] });
-      f.on('message', function(m) {
-        m.on('body', function(stream, info) {
+      f.on('message', function (m: any) {
+        m.on('body', function (stream: NodeJS.ReadableStream, info: unknown) {
           bodyInfo = info;
-          stream.on('data', function(chunk) { body += chunk.toString('utf8'); });
+          stream.on('data', function (chunk: Buffer) { body += chunk.toString('utf8'); });
         });
-        m.on('attributes', function(attrs) {
+        m.on('attributes', function (attrs: unknown) {
           result = attrs;
         });
       });
-      f.on('end', function() {
-        setTimeout(function() {
-          var timeout = setTimeout(function() {
+      f.on('end', function () {
+        setTimeout(function () {
+          var timeout = setTimeout(function () {
             assert(false, 'Timed out waiting for STATUS');
           }, 500);
-          imap.status('test', function(err, status) {
+          imap.status('test', function () {
             clearTimeout(timeout);
             imap.end();
           });
@@ -129,11 +133,11 @@ srv.listen(0, '127.0.0.1', function() {
   imap.connect();
 });
 
-process.once('exit', function() {
+process.once('exit', function () {
   assert.deepEqual(result, {
     uid: 1,
     date: new Date('05-Sep-2004 00:38:03 +0000'),
-    flags: [ '\\Seen' ]
+    flags: ['\\Seen']
   });
   assert.equal(body, 'IMAP is terrible');
   assert.deepEqual(bodyInfo, {
@@ -142,3 +146,4 @@ process.once('exit', function() {
     size: 16
   });
 });
+export { };

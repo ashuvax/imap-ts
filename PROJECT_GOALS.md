@@ -14,6 +14,7 @@
 - Keep implementation short, readable, and maintainable.
 - Avoid duplicate logic between source and build output.
 - Generate `lib/` only from `tsc` build output.
+- Refactor the test suite to run in a correct, modern structure (node:test), with clear/clean TypeScript tests.
 
 ## TypeScript & Style Goals
 - Prefer modern TypeScript/ES syntax: `import`/`export` instead of `require` when possible.
