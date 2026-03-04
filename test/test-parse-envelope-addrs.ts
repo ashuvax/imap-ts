@@ -115,3 +115,4 @@ var assert = require('assert'),
 function makeMsg(what, msg) {
   return '[' + what + ']: ' + msg;
 }
+export {};

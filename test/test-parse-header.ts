@@ -107,3 +107,4 @@ var CRLF = '\r\n';
 function makeMsg(what, msg) {
   return '[' + what + ']: ' + msg;
 }
+export {};
