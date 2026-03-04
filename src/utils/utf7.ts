@@ -9,10 +9,10 @@ const IMAP_DECODE_RE = /&([^-]*)-/g;
 
 const encodeChunk = (value: string): string => {
     const out = Buffer.alloc(value.length * 2);
-    for (let i = 0, j = 0; i < value.length; i += 1) {
-        const code = value.charCodeAt(i);
-        out[j++] = code >> 8;
-        out[j++] = code & 0xff;
+    for (let charIndex = 0, outputIndex = 0; charIndex < value.length; charIndex += 1) {
+        const codePoint = value.charCodeAt(charIndex);
+        out[outputIndex++] = codePoint >> 8;
+        out[outputIndex++] = codePoint & 0xff;
     }
     return out.toString('base64').replace(TRAILING_EQ, '');
 };
@@ -20,12 +20,15 @@ const encodeChunk = (value: string): string => {
 const decodeChunk = (value: string): string => {
     const input = Buffer.from(value, 'base64');
     let out = '';
-    for (let i = 0; i < input.length; i += 2)
-        out += String.fromCharCode((input[i] << 8) | input[i + 1]);
+    for (let byteIndex = 0; byteIndex < input.length; byteIndex += 2) {
+        const highByte = input[byteIndex] ?? 0;
+        const lowByte = input[byteIndex + 1] ?? 0;
+        out += String.fromCharCode((highByte << 8) | lowByte);
+    }
     return out;
 };
 
-export const imap = {
+export const utf7 = {
     encode: (value: string): string => value
         .replace(/&/g, '&-')
         .replace(IMAP_ENCODE_RE, (chunk) => `&${encodeChunk(chunk).replace(/\//g, ',')}-`),

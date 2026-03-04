@@ -1,10 +1,8 @@
-// @ts-nocheck
-
 import * as tls from 'tls';
 import { Socket } from 'net';
 import { EventEmitter } from 'events';
-import { inherits, inspect, isDate } from 'util';
-import { imap as utf7 } from './utils/utf7';
+import { inherits, inspect } from 'util';
+import { utf7 } from './utils/utf7';
 import { Parser, parseExpr, parseHeader } from './Parser';
 
 const MAX_INT = 9007199254740992,
@@ -45,9 +43,6 @@ const MAX_INT = 9007199254740992,
   RE_INTEGER = /^\d+$/;
 
 function Connection(config) {
-  if (!(this instanceof Connection))
-    return new Connection(config);
-
   EventEmitter.call(this);
 
   config || (config = {});
@@ -60,6 +55,7 @@ function Connection(config) {
     port: config.port || 143,
     tls: config.tls,
     tlsOptions: config.tlsOptions,
+    allowInsecureAuth: config.allowInsecureAuth === true,
     autotls: config.autotls,
     user: config.user,
     password: config.password,
@@ -117,7 +113,9 @@ Connection.prototype.connect = function () {
     // servername must be set to prevent issues with some imap server and openssl 1.1.1
     tlsOptions.servername = config.host;
     tlsOptions.host = config.host;
-    // Host name may be overridden the tlsOptions
+    tlsOptions.rejectUnauthorized = true;
+    tlsOptions.minVersion = 'TLSv1.2';
+    // Host name may be overridden by tlsOptions
     for (var k in config.tlsOptions)
       tlsOptions[k] = config.tlsOptions[k];
     tlsOptions.socket = socket;
@@ -136,7 +134,7 @@ Connection.prototype.connect = function () {
     self.debug && self.debug('[connection] Connected to host');
     self._tmrAuth = setTimeout(function () {
       var err = new Error('Timed out while authenticating with server');
-      err.source = 'timeout-auth';
+      Object.assign(err, { source: 'timeout-auth' });
       self.emit('error', err);
       socket.destroy();
     }, config.authTimeout);
@@ -159,7 +157,7 @@ Connection.prototype.connect = function () {
     self.debug && self.debug('[connection] Socket timeout');
 
     var err = new Error('Socket timed out while talking to server');
-    err.source = 'socket-timeout';
+    Object.assign(err, { source: 'socket-timeout' });
     self.emit('error', err);
     socket.destroy();
   };
@@ -278,7 +276,7 @@ Connection.prototype.connect = function () {
 
   this._tmrConn = setTimeout(function () {
     var err = new Error('Timed out while connecting to server');
-    err.source = 'timeout';
+    Object.assign(err, { source: 'timeout' });
     self.emit('error', err);
     socket.destroy();
   }, config.connTimeout);
@@ -335,7 +333,7 @@ Connection.prototype.append = function (data, options, cb) {
     }
   }
   if (options.date) {
-    if (!isDate(options.date))
+    if (!(options.date instanceof Date))
       throw new Error('`date` is not a Date object');
     cmd += ' "';
     cmd += options.date.getDate();
@@ -528,12 +526,12 @@ Connection.prototype.status = function (boxName, cb) {
 
   boxName = escape(utf7.encode('' + boxName));
 
-  var info = ['MESSAGES', 'RECENT', 'UNSEEN', 'UIDVALIDITY', 'UIDNEXT'];
+  var statusItems = ['MESSAGES', 'RECENT', 'UNSEEN', 'UIDVALIDITY', 'UIDNEXT'];
 
   if (this.serverSupports('CONDSTORE'))
-    info.push('HIGHESTMODSEQ');
+    statusItems.push('HIGHESTMODSEQ');
 
-  info = info.join(' ');
+  var info = statusItems.join(' ');
 
   this._enqueue('STATUS "' + boxName + '" (' + info + ')', cb);
 };
@@ -1273,7 +1271,7 @@ Connection.prototype._resUntagged = function (info) {
       clearTimeout(this._tmrConn);
       clearTimeout(this._tmrAuth);
       var err = new Error('Received negative welcome: ' + info.text);
-      err.source = 'protocol';
+      Object.assign(err, { source: 'protocol' });
       this.emit('error', err);
       this._sock.end();
     }
@@ -1642,7 +1640,7 @@ Connection.prototype._login = function () {
             // provided after authentication
             return self._enqueue('CAPABILITY', reentry);
           } else
-            reentry();
+            reentry(null);
         };
 
       if (self.serverSupports('STARTTLS')
@@ -1651,6 +1649,18 @@ Connection.prototype._login = function () {
             && self.serverSupports('LOGINDISABLED')))) {
         self._starttls();
         return;
+      }
+
+      if (!self._config.tls
+        && self._config.autotls !== 'always'
+        && self._config.autotls !== 'required'
+        && !self._config.allowInsecureAuth
+        && !isLoopbackHost(self._config.host)
+        && (self._config.password || self._config.xoauth || self._config.xoauth2)) {
+        err = new Error('Refusing to authenticate over insecure connection. '
+          + 'Use TLS/STARTTLS or set allowInsecureAuth=true explicitly.');
+        err.source = 'authentication';
+        return reentry(err);
       }
 
       if (self.serverSupports('LOGINDISABLED')) {
@@ -1684,7 +1694,7 @@ Connection.prototype._login = function () {
         return reentry(err);
       }
     } else
-      reentry();
+      reentry(null);
   });
 };
 
@@ -1699,9 +1709,11 @@ Connection.prototype._starttls = function () {
     self._caps = undefined;
     self._sock.removeAllListeners('error');
 
-    var tlsOptions = {};
+    var tlsOptions: tls.ConnectionOptions = {};
 
     tlsOptions.host = this._config.host;
+    tlsOptions.rejectUnauthorized = true;
+    tlsOptions.minVersion = 'TLSv1.2';
     // Host name may be overridden the tlsOptions
     for (var k in this._config.tlsOptions)
       tlsOptions[k] = this._config.tlsOptions[k];
@@ -1805,42 +1817,51 @@ function escape(str) {
   return str.replace(RE_BACKSLASH, '\\\\').replace(RE_DBLQUOTE, '\\"');
 }
 
-function validateUIDList(uids, noThrow) {
-  for (var i = 0, len = uids.length, intval; i < len; ++i) {
-    if (typeof uids[i] === 'string') {
-      if (uids[i] === '*' || uids[i] === '*:*') {
-        if (len > 1)
+function validateUIDList(uids, noThrow = false) {
+  for (var uidIndex = 0, totalUids = uids.length, parsedValue; uidIndex < totalUids; ++uidIndex) {
+    if (typeof uids[uidIndex] === 'string') {
+      if (uids[uidIndex] === '*' || uids[uidIndex] === '*:*') {
+        if (totalUids > 1)
           uids = ['*'];
         break;
-      } else if (RE_NUM_RANGE.test(uids[i]))
+      } else if (RE_NUM_RANGE.test(uids[uidIndex]))
         continue;
     }
-    intval = parseInt('' + uids[i], 10);
-    if (isNaN(intval)) {
+    parsedValue = parseInt('' + uids[uidIndex], 10);
+    if (isNaN(parsedValue)) {
       var err = new Error('UID/seqno must be an integer, "*", or a range: '
-        + uids[i]);
+        + uids[uidIndex]);
       if (noThrow)
         return err;
       else
         throw err;
-    } else if (intval <= 0) {
+    } else if (parsedValue <= 0) {
       var err = new Error('UID/seqno must be greater than zero');
       if (noThrow)
         return err;
       else
         throw err;
-    } else if (typeof uids[i] !== 'number') {
-      uids[i] = intval;
+    } else if (typeof uids[uidIndex] !== 'number') {
+      uids[uidIndex] = parsedValue;
     }
   }
 }
 
 function hasNonASCII(str) {
-  for (var i = 0, len = str.length; i < len; ++i) {
-    if (str.charCodeAt(i) > 0x7F)
+  for (var charIndex = 0, totalChars = str.length; charIndex < totalChars; ++charIndex) {
+    if (str.charCodeAt(charIndex) > 0x7F)
       return true;
   }
   return false;
+}
+
+function isLoopbackHost(hostname) {
+  if (!hostname)
+    return false;
+  var normalized = ('' + hostname).toLowerCase();
+  return normalized === 'localhost'
+    || normalized === '127.0.0.1'
+    || normalized === '::1';
 }
 
 function buildString(str) {
@@ -1854,7 +1875,7 @@ function buildString(str) {
     return '"' + escape(str) + '"';
 }
 
-function buildSearchQuery(options, extensions, info, isOrChild) {
+function buildSearchQuery(options, extensions, info, isOrChild = false) {
   var searchargs = '', err, val;
   for (var i = 0, len = options.length; i < len; ++i) {
     var criteria = (isOrChild ? options : options[i]),
@@ -2043,8 +2064,8 @@ function _deepEqual(actual, expected) {
   } else if (Buffer.isBuffer(actual) && Buffer.isBuffer(expected)) {
     if (actual.length !== expected.length) return false;
 
-    for (var i = 0; i < actual.length; i++) {
-      if (actual[i] !== expected[i]) return false;
+    for (var byteIndex = 0; byteIndex < actual.length; byteIndex++) {
+      if (actual[byteIndex] !== expected[byteIndex]) return false;
     }
 
     return true;
@@ -2085,45 +2106,45 @@ function isUndefinedOrNull(value) {
 function isArguments(object) {
   return Object.prototype.toString.call(object) === '[object Arguments]';
 }
-function objEquiv(a, b) {
-  var ka, kb, key, i;
-  if (isUndefinedOrNull(a) || isUndefinedOrNull(b))
+function objEquiv(leftObject, rightObject) {
+  var leftKeys, rightKeys, currentKey, keyIndex;
+  if (isUndefinedOrNull(leftObject) || isUndefinedOrNull(rightObject))
     return false;
   // an identical 'prototype' property.
-  if (a.prototype !== b.prototype) return false;
+  if (leftObject.prototype !== rightObject.prototype) return false;
   //~~~I've managed to break Object.keys through screwy arguments passing.
   //   Converting to array solves the problem.
-  if (isArguments(a)) {
-    if (!isArguments(b)) {
+  if (isArguments(leftObject)) {
+    if (!isArguments(rightObject)) {
       return false;
     }
-    a = pSlice.call(a);
-    b = pSlice.call(b);
-    return _deepEqual(a, b);
+    leftObject = pSlice.call(leftObject);
+    rightObject = pSlice.call(rightObject);
+    return _deepEqual(leftObject, rightObject);
   }
   try {
-    ka = Object.keys(a);
-    kb = Object.keys(b);
+    leftKeys = Object.keys(leftObject);
+    rightKeys = Object.keys(rightObject);
   } catch (e) {//happens when one is a string literal and the other isn't
     return false;
   }
   // having the same number of owned properties (keys incorporates
   // hasOwnProperty)
-  if (ka.length !== kb.length)
+  if (leftKeys.length !== rightKeys.length)
     return false;
   //the same set of keys (although not necessarily the same order),
-  ka.sort();
-  kb.sort();
+  leftKeys.sort();
+  rightKeys.sort();
   //~~~cheap key test
-  for (i = ka.length - 1; i >= 0; i--) {
-    if (ka[i] != kb[i])
+  for (keyIndex = leftKeys.length - 1; keyIndex >= 0; keyIndex--) {
+    if (leftKeys[keyIndex] != rightKeys[keyIndex])
       return false;
   }
   //equivalent values for every corresponding key, and
   //~~~possibly expensive deep test
-  for (i = ka.length - 1; i >= 0; i--) {
-    key = ka[i];
-    if (!_deepEqual(a[key], b[key])) return false;
+  for (keyIndex = leftKeys.length - 1; keyIndex >= 0; keyIndex--) {
+    currentKey = leftKeys[keyIndex];
+    if (!_deepEqual(leftObject[currentKey], rightObject[currentKey])) return false;
   }
   return true;
 }

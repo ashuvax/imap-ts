@@ -1,4 +1,4 @@
-var parseBodyStructure = require('../lib/Parser').parseBodyStructure;
+var parseBodyStructure = require('../src/Parser').parseBodyStructure;
 
 var assert = require('assert'),
     inspect = require('util').inspect;

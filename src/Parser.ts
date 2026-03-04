@@ -1,15 +1,11 @@
-// @ts-nocheck
-
 import { EventEmitter } from 'events';
 import { Readable as ReadableStream } from 'stream';
 import { inherits, inspect } from 'util';
-import { imap as utf7 } from './utils/utf7';
-
-let jsencoding; // lazy-loaded
+import { utf7 } from './utils/utf7';
 
 const CH_LF = 10,
   LITPLACEHOLDER = String.fromCharCode(0),
-  EMPTY_READCB = function (n) { },
+  EMPTY_READCB = function (_readSize) { },
   RE_INTEGER = /^\d+$/,
   RE_PRECEDING = /^(?:\* |A\d+ |\+ ?)/,
   RE_BODYLITERAL = /BODY\[(.*)\] \{(\d+)\}$/i,
@@ -30,9 +26,6 @@ const CH_LF = 10,
   RE_LWS_ONLY = /^[ \t]*$/;
 
 function Parser(stream, debug) {
-  if (!(this instanceof Parser))
-    return new Parser(stream, debug);
-
   EventEmitter.call(this);
 
   this._stream = undefined;
@@ -76,10 +69,10 @@ Parser.prototype.setStream = function (stream) {
   this._stream.on('readable', this._cbReadable);
 };
 
-Parser.prototype._tryread = function (n) {
+Parser.prototype._tryread = function (readSize) {
   if (this._stream.readable) {
-    var r = this._stream.read(n);
-    r && this._parse(r);
+    var chunk = this._stream.read(readSize);
+    chunk && this._parse(chunk);
   }
 };
 
@@ -163,46 +156,46 @@ Parser.prototype._parse = function (data) {
 };
 
 Parser.prototype._resTagged = function () {
-  var m;
-  if (m = RE_LITERAL.exec(this._buffer)) {
+  var taggedMatch;
+  if (taggedMatch = RE_LITERAL.exec(this._buffer)) {
     // non-BODY literal -- buffer it
     this._buffer = this._buffer.replace(RE_LITERAL, LITPLACEHOLDER);
-    this._literallen = parseInt(m[1], 10);
-  } else if (m = RE_TAGGED.exec(this._buffer)) {
+    this._literallen = parseInt(taggedMatch[1], 10);
+  } else if (taggedMatch = RE_TAGGED.exec(this._buffer)) {
     this._buffer = '';
     this._literals = [];
 
     this.emit('tagged', {
-      type: m[2].toLowerCase(),
-      tagnum: parseInt(m[1], 10),
-      textCode: (m[3] ? parseTextCode(m[3], this._literals) : m[3]),
-      text: m[4]
+      type: taggedMatch[2].toLowerCase(),
+      tagnum: parseInt(taggedMatch[1], 10),
+      textCode: (taggedMatch[3] ? parseTextCode(taggedMatch[3], this._literals) : taggedMatch[3]),
+      text: taggedMatch[4]
     });
   } else
     this._buffer = '';
 };
 
 Parser.prototype._resUntagged = function () {
-  var m;
-  if (m = RE_BODYLITERAL.exec(this._buffer)) {
+  var untaggedMatch;
+  if (untaggedMatch = RE_BODYLITERAL.exec(this._buffer)) {
     // BODY literal -- stream it
-    var which = m[1], size = parseInt(m[2], 10);
+    var which = untaggedMatch[1], size = parseInt(untaggedMatch[2], 10);
     this._literallen = size;
     this._body = new ReadableStream();
     this._body._readableState.sync = false;
     this._body._read = EMPTY_READCB;
-    m = RE_SEQNO.exec(this._buffer);
+    untaggedMatch = RE_SEQNO.exec(this._buffer);
     this._buffer = this._buffer.replace(RE_BODYLITERAL, '');
     this.emit('body', this._body, {
-      seqno: parseInt(m[1], 10),
+      seqno: parseInt(untaggedMatch[1], 10),
       which: which,
       size: size
     });
-  } else if (m = RE_LITERAL.exec(this._buffer)) {
+  } else if (untaggedMatch = RE_LITERAL.exec(this._buffer)) {
     // non-BODY literal -- buffer it
     this._buffer = this._buffer.replace(RE_LITERAL, LITPLACEHOLDER);
-    this._literallen = parseInt(m[1], 10);
-  } else if (m = RE_UNTAGGED.exec(this._buffer)) {
+    this._literallen = parseInt(untaggedMatch[1], 10);
+  } else if (untaggedMatch = RE_UNTAGGED.exec(this._buffer)) {
     this._buffer = '';
     // normal single line response
 
@@ -212,59 +205,59 @@ Parser.prototype._resUntagged = function () {
     // m[5] = response text (optional)
 
     var type, num, textCode, val;
-    if (m[2] !== undefined)
-      num = parseInt(m[2], 10);
-    if (m[4] !== undefined)
-      textCode = parseTextCode(m[4], this._literals);
+    if (untaggedMatch[2] !== undefined)
+      num = parseInt(untaggedMatch[2], 10);
+    if (untaggedMatch[4] !== undefined)
+      textCode = parseTextCode(untaggedMatch[4], this._literals);
 
-    type = (m[1] || m[3]).toLowerCase();
+    type = (untaggedMatch[1] || untaggedMatch[3]).toLowerCase();
 
     if (type === 'flags'
       || type === 'search'
       || type === 'capability'
       || type === 'sort') {
-      if (m[5]) {
-        if (type === 'search' && RE_SEARCH_MODSEQ.test(m[5])) {
+      if (untaggedMatch[5]) {
+        if (type === 'search' && RE_SEARCH_MODSEQ.test(untaggedMatch[5])) {
           // CONDSTORE search response
-          var p = RE_SEARCH_MODSEQ.exec(m[5]);
+          var modSeqMatch = RE_SEARCH_MODSEQ.exec(untaggedMatch[5]);
           val = {
-            results: p[1].split(' '),
-            modseq: p[2]
+            results: modSeqMatch[1].split(' '),
+            modseq: modSeqMatch[2]
           };
         } else {
-          if (m[5][0] === '(')
-            val = RE_LISTCONTENT.exec(m[5])[1].split(' ');
+          if (untaggedMatch[5][0] === '(')
+            val = RE_LISTCONTENT.exec(untaggedMatch[5])[1].split(' ');
           else
-            val = m[5].split(' ');
+            val = untaggedMatch[5].split(' ');
 
           if (type === 'search' || type === 'sort')
-            val = val.map(function (v) { return parseInt(v, 10); });
+            val = val.map(function (value) { return parseInt(value, 10); });
         }
       } else
         val = [];
     } else if (type === 'thread') {
-      if (m[5])
-        val = parseExpr(m[5], this._literals);
+      if (untaggedMatch[5])
+        val = parseExpr(untaggedMatch[5], this._literals);
       else
         val = [];
     } else if (type === 'list' || type === 'lsub' || type === 'xlist')
-      val = parseBoxList(m[5], this._literals);
+      val = parseBoxList(untaggedMatch[5], this._literals);
     else if (type === 'id')
-      val = parseId(m[5], this._literals);
+      val = parseId(untaggedMatch[5], this._literals);
     else if (type === 'status')
-      val = parseStatus(m[5], this._literals);
+      val = parseStatus(untaggedMatch[5], this._literals);
     else if (type === 'fetch')
-      val = parseFetch.call(this, m[5], this._literals, num);
+      val = parseFetch.call(this, untaggedMatch[5], this._literals, num);
     else if (type === 'namespace')
-      val = parseNamespaces(m[5], this._literals);
+      val = parseNamespaces(untaggedMatch[5], this._literals);
     else if (type === 'esearch')
-      val = parseESearch(m[5], this._literals);
+      val = parseESearch(untaggedMatch[5], this._literals);
     else if (type === 'quota')
-      val = parseQuota(m[5], this._literals);
+      val = parseQuota(untaggedMatch[5], this._literals);
     else if (type === 'quotaroot')
-      val = parseQuotaRoot(m[5], this._literals);
+      val = parseQuotaRoot(untaggedMatch[5], this._literals);
     else
-      val = m[5];
+      val = untaggedMatch[5];
 
     this._literals = [];
 
@@ -279,19 +272,19 @@ Parser.prototype._resUntagged = function () {
 };
 
 Parser.prototype._resContinue = function () {
-  var m = RE_CONTINUE.exec(this._buffer),
+  var continueMatch = RE_CONTINUE.exec(this._buffer),
     textCode,
     text;
 
   this._buffer = '';
 
-  if (!m)
+  if (!continueMatch)
     return;
 
-  text = m[2];
+  text = continueMatch[2];
 
-  if (m[1] !== undefined)
-    textCode = parseTextCode(m[1], this._literals);
+  if (continueMatch[1] !== undefined)
+    textCode = parseTextCode(continueMatch[1], this._literals);
 
   this.emit('continue', {
     textCode: textCode,
@@ -299,26 +292,26 @@ Parser.prototype._resContinue = function () {
   });
 };
 
-function indexOfCh(buffer, len, i, ch) {
-  var r = -1;
-  for (; i < len; ++i) {
-    if (buffer[i] === ch) {
-      r = i;
+function indexOfCh(buffer, totalLength, startIndex, targetByte) {
+  var foundIndex = -1;
+  for (var cursor = startIndex; cursor < totalLength; ++cursor) {
+    if (buffer[cursor] === targetByte) {
+      foundIndex = cursor;
       break;
     }
   }
-  return r;
+  return foundIndex;
 }
 
-function parseTextCode(text, literals) {
-  var r = parseExpr(text, literals);
-  if (r.length === 1)
-    return r[0];
+function parseTextCode(text, literals = []) {
+  var parsedItems = parseExpr(text, literals);
+  if (parsedItems.length === 1)
+    return parsedItems[0];
   else
-    return { key: r[0], val: r.length === 2 ? r[1] : r.slice(1) };
+    return { key: parsedItems[0], val: parsedItems.length === 2 ? parsedItems[1] : parsedItems.slice(1) };
 }
 
-function parseESearch(text, literals) {
+function parseESearch(text, literals = []) {
   var r = parseExpr(text.toUpperCase().replace('UID', ''), literals),
     attrs = {};
 
@@ -337,7 +330,7 @@ function parseESearch(text, literals) {
   return attrs;
 }
 
-function parseId(text, literals) {
+function parseId(text, literals = []) {
   var r = parseExpr(text, literals),
     id = {};
   if (r[0] === null)
@@ -348,7 +341,7 @@ function parseId(text, literals) {
   return id;
 }
 
-function parseQuota(text, literals) {
+function parseQuota(text, literals = []) {
   var r = parseExpr(text, literals),
     resources = {};
 
@@ -365,7 +358,7 @@ function parseQuota(text, literals) {
   };
 }
 
-function parseQuotaRoot(text, literals) {
+function parseQuotaRoot(text, literals = []) {
   var r = parseExpr(text, literals);
 
   return {
@@ -374,7 +367,7 @@ function parseQuotaRoot(text, literals) {
   };
 }
 
-function parseBoxList(text, literals) {
+function parseBoxList(text, literals = []) {
   var r = parseExpr(text, literals);
   return {
     flags: r[0],
@@ -383,7 +376,7 @@ function parseBoxList(text, literals) {
   };
 }
 
-function parseNamespaces(text, literals) {
+function parseNamespaces(text, literals = []) {
   var r = parseExpr(text, literals), i, len, j, len2, ns, nsobj, namespaces, n;
 
   for (n = 0; n < 3; ++n) {
@@ -413,7 +406,7 @@ function parseNamespaces(text, literals) {
   };
 }
 
-function parseStatus(text, literals) {
+function parseStatus(text, literals = []) {
   var r = parseExpr(text, literals), attrs = {};
   // r[1] is [KEY1, VAL1, KEY2, VAL2, .... KEYn, VALn]
   for (var i = 0, len = r[1].length; i < len; i += 2)
@@ -424,7 +417,7 @@ function parseStatus(text, literals) {
   };
 }
 
-function parseFetch(text, literals, seqno) {
+function parseFetch(text, literals = [], seqno) {
   var list = parseExpr(text, literals)[0], attrs = {}, m, body;
   // list is [KEY1, VAL1, KEY2, VAL2, .... KEYn, VALn]
   for (var i = 0, len = list.length, key, val; i < len; i += 2) {
@@ -458,7 +451,7 @@ function parseFetch(text, literals, seqno) {
   return attrs;
 }
 
-function parseBodyStructure(cur, literals, prefix, partID) {
+function parseBodyStructure(cur, literals = [], prefix = undefined, partID = 1) {
   var ret = [], i, len;
   if (prefix === undefined) {
     var result = (Array.isArray(cur) ? cur : parseExpr(cur, literals));
@@ -641,68 +634,66 @@ function parseEnvelopeAddresses(list) {
   return addresses;
 }
 
-function parseExpr(o, literals, result, start, useBrackets) {
-  start = start || 0;
+function parseExpr(expressionSource, literals = [], result = [], start = 0, useBrackets = true) {
+  if (typeof expressionSource === 'string')
+    expressionSource = { str: expressionSource };
+
+  parseExprInner(expressionSource, literals, result, start, useBrackets, true);
+  return result;
+}
+
+function parseExprInner(expressionSource, literals, result, start, useBrackets, isTop) {
   var inQuote = false,
     lastPos = start - 1,
-    isTop = false,
     isBody = false,
     escaping = false,
     val;
 
-  if (useBrackets === undefined)
-    useBrackets = true;
-  if (!result)
-    result = [];
-  if (typeof o === 'string') {
-    o = { str: o };
-    isTop = true;
-  }
-  for (var i = start, len = o.str.length; i < len; ++i) {
+  for (var i = start, len = expressionSource.str.length; i < len; ++i) {
     if (!inQuote) {
       if (isBody) {
-        if (o.str[i] === ']') {
-          val = convStr(o.str.substring(lastPos + 1, i + 1), literals);
+        if (expressionSource.str[i] === ']') {
+          val = convStr(expressionSource.str.substring(lastPos + 1, i + 1), literals);
           result.push(val);
           lastPos = i;
           isBody = false;
         }
-      } else if (o.str[i] === '"')
+      } else if (expressionSource.str[i] === '"')
         inQuote = true;
-      else if (o.str[i] === ' '
-        || o.str[i] === ')'
-        || (useBrackets && o.str[i] === ']')) {
+      else if (expressionSource.str[i] === ' '
+        || expressionSource.str[i] === ')'
+        || (useBrackets && expressionSource.str[i] === ']')) {
         if (i - (lastPos + 1) > 0) {
-          val = convStr(o.str.substring(lastPos + 1, i), literals);
+          val = convStr(expressionSource.str.substring(lastPos + 1, i), literals);
           result.push(val);
         }
-        if ((o.str[i] === ')' || (useBrackets && o.str[i] === ']')) && !isTop)
+        if ((expressionSource.str[i] === ')' || (useBrackets && expressionSource.str[i] === ']')) && !isTop)
           return i;
         lastPos = i;
-      } else if ((o.str[i] === '(' || (useBrackets && o.str[i] === '['))) {
-        if (o.str[i] === '['
+      } else if ((expressionSource.str[i] === '(' || (useBrackets && expressionSource.str[i] === '['))) {
+        if (expressionSource.str[i] === '['
           && i - 4 >= start
-          && o.str.substring(i - 4, i).toUpperCase() === 'BODY') {
+          && expressionSource.str.substring(i - 4, i).toUpperCase() === 'BODY') {
           isBody = true;
           lastPos = i - 5;
         } else {
           var innerResult = [];
-          i = parseExpr(o, literals, innerResult, i + 1, useBrackets);
+          i = parseExprInner(expressionSource, literals, innerResult, i + 1, useBrackets, false);
           lastPos = i;
           result.push(innerResult);
         }
       }
-    } else if (o.str[i] === '\\')
+    } else if (expressionSource.str[i] === '\\')
       escaping = !escaping;
-    else if (o.str[i] === '"') {
+    else if (expressionSource.str[i] === '"') {
       if (!escaping)
         inQuote = false;
       escaping = false;
     }
     if (i + 1 === len && len - (lastPos + 1) > 0)
-      result.push(convStr(o.str.substring(lastPos + 1), literals));
+      result.push(convStr(expressionSource.str.substring(lastPos + 1), literals));
   }
-  return (isTop ? result : start);
+  return start;
 }
 
 function convStr(str, literals) {
@@ -757,9 +748,8 @@ function repeat(chr, len) {
 }
 
 function decodeBytes(buf, encoding, offset, mlen, pendoffset, state, nextBuf) {
-  if (!jsencoding)
-    jsencoding = require('../deps/encoding/encoding');
-  if (jsencoding.encodingExists(encoding)) {
+  try {
+    const decoder = new TextDecoder(encoding);
     if (state.buffer !== undefined) {
       if (state.encoding === encoding && state.consecutive) {
         // concatenate buffer + current bytes in hopes of finally having
@@ -785,9 +775,9 @@ function decodeBytes(buf, encoding, offset, mlen, pendoffset, state, nextBuf) {
       state.remainder = undefined;
     } else {
       try {
-        ret = jsencoding.TextDecoder(encoding).decode(buf);
+        ret = decoder.decode(buf);
       } catch (e) {
-        if (e.message.indexOf('Seeking') === 0)
+        if (e instanceof Error && e.message.indexOf('Seeking') === 0)
           isPartial = true;
       }
     }
@@ -800,7 +790,7 @@ function decodeBytes(buf, encoding, offset, mlen, pendoffset, state, nextBuf) {
       buf.copy(lookaheadBuf);
       nextBuf.copy(lookaheadBuf, buf.length);
       try {
-        lookahead = jsencoding.TextDecoder(encoding).decode(lookaheadBuf);
+        lookahead = decoder.decode(lookaheadBuf);
       } catch (e) {
         // cannot decode the lookahead, do nothing
       }
@@ -857,6 +847,8 @@ function decodeBytes(buf, encoding, offset, mlen, pendoffset, state, nextBuf) {
       });
       return;
     }
+  } catch {
+    // Unsupported encoding by runtime TextDecoder.
   }
   // in case of unexpected error or unsupported encoding, just substitute the
   // raw bytes
@@ -873,7 +865,7 @@ function qEncReplacer(match, byte) {
   else
     return String.fromCharCode(parseInt(byte, 16));
 }
-function decodeWords(str, state) {
+function decodeWords(str, state = undefined) {
   var pendoffset = -1;
 
   if (!state) {
@@ -889,7 +881,7 @@ function decodeWords(str, state) {
 
   state.replaces = [];
 
-  var bytes, m, next, i, j, leni, lenj, seq, replaces = [], lastReplace = {};
+  var bytes, m, next, i, j, leni, lenj, seq, replaces = [], lastReplace = null;
 
   // join consecutive q-encoded words that have the same charset first
   while (m = RE_ENCWORD.exec(str)) {
@@ -906,7 +898,8 @@ function decodeWords(str, state) {
       buf: undefined
     };
     lastReplace = replaces.length && replaces[replaces.length - 1];
-    if (seq.consecutive
+    if (lastReplace
+      && seq.consecutive
       && seq.charset === lastReplace.charset
       && seq.encoding === lastReplace.encoding
       && seq.encoding === 'q') {
@@ -961,7 +954,7 @@ function decodeWords(str, state) {
   return str;
 }
 
-function parseHeader(str, noDecode) {
+function parseHeader(str, noDecode = false) {
   var lines = str.split(RE_CRLF),
     len = lines.length,
     header = {},

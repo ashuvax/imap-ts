@@ -3,7 +3,7 @@
 var assert = require('assert'),
     net = require('net'),
     crypto = require('crypto'),
-    Imap = require('../lib/Connection');
+    Imap = require('../src/Connection');
 
 var result = [],
     body = [],

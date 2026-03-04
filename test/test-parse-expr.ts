@@ -1,4 +1,4 @@
-var parseExpr = require('../lib/Parser').parseExpr;
+var parseExpr = require('../src/Parser').parseExpr;
 
 var assert = require('assert'),
     inspect = require('util').inspect;

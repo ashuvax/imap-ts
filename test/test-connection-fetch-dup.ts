@@ -1,6 +1,6 @@
 var assert = require('assert'),
     net = require('net'),
-    Imap = require('../lib/Connection'),
+    Imap = require('../src/Connection'),
     result;
 
 var CRLF = '\r\n';
