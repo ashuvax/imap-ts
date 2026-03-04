@@ -1,33 +1,33 @@
-var EventEmitter = require('events').EventEmitter,
-    ReadableStream = require('stream').Readable
-                     || require('readable-stream').Readable,
-    inherits = require('util').inherits,
-    inspect = require('util').inspect;
+// @ts-nocheck
 
-var utf7 = require('utf7').imap,
-    jsencoding; // lazy-loaded
+import { EventEmitter } from 'events';
+import { Readable as ReadableStream } from 'stream';
+import { inherits, inspect } from 'util';
+import { imap as utf7 } from './utils/utf7';
 
-var CH_LF = 10,
-    LITPLACEHOLDER = String.fromCharCode(0),
-    EMPTY_READCB = function(n) {},
-    RE_INTEGER = /^\d+$/,
-    RE_PRECEDING = /^(?:\* |A\d+ |\+ ?)/,
-    RE_BODYLITERAL = /BODY\[(.*)\] \{(\d+)\}$/i,
-    RE_BODYINLINEKEY = /^BODY\[(.*)\]$/i,
-    RE_SEQNO = /^\* (\d+)/,
-    RE_LISTCONTENT = /^\((.*)\)$/,
-    RE_LITERAL = /\{(\d+)\}$/,
-    RE_UNTAGGED = /^\* (?:(OK|NO|BAD|BYE|FLAGS|ID|LIST|XLIST|LSUB|SEARCH|STATUS|CAPABILITY|NAMESPACE|PREAUTH|SORT|THREAD|ESEARCH|QUOTA|QUOTAROOT)|(\d+) (EXPUNGE|FETCH|RECENT|EXISTS))(?:(?: \[([^\]]+)\])?(?: (.+))?)?$/i,
-    RE_TAGGED = /^A(\d+) (OK|NO|BAD) ?(?:\[([^\]]+)\] )?(.*)$/i,
-    RE_CONTINUE = /^\+(?: (?:\[([^\]]+)\] )?(.+))?$/i,
-    RE_CRLF = /\r\n/g,
-    RE_HDR = /^([^:]+):[ \t]?(.+)?$/,
-    RE_ENCWORD = /=\?([^?*]*?)(?:\*.*?)?\?([qb])\?(.*?)\?=/gi,
-    RE_ENCWORD_END = /=\?([^?*]*?)(?:\*.*?)?\?([qb])\?(.*?)\?=$/i,
-    RE_ENCWORD_BEGIN = /^[ \t]=\?([^?*]*?)(?:\*.*?)?\?([qb])\?(.*?)\?=/i,
-    RE_QENC = /(?:=([a-fA-F0-9]{2}))|_/g,
-    RE_SEARCH_MODSEQ = /^(.+) \(MODSEQ (.+?)\)$/i,
-    RE_LWS_ONLY = /^[ \t]*$/;
+let jsencoding; // lazy-loaded
+
+const CH_LF = 10,
+  LITPLACEHOLDER = String.fromCharCode(0),
+  EMPTY_READCB = function (n) { },
+  RE_INTEGER = /^\d+$/,
+  RE_PRECEDING = /^(?:\* |A\d+ |\+ ?)/,
+  RE_BODYLITERAL = /BODY\[(.*)\] \{(\d+)\}$/i,
+  RE_BODYINLINEKEY = /^BODY\[(.*)\]$/i,
+  RE_SEQNO = /^\* (\d+)/,
+  RE_LISTCONTENT = /^\((.*)\)$/,
+  RE_LITERAL = /\{(\d+)\}$/,
+  RE_UNTAGGED = /^\* (?:(OK|NO|BAD|BYE|FLAGS|ID|LIST|XLIST|LSUB|SEARCH|STATUS|CAPABILITY|NAMESPACE|PREAUTH|SORT|THREAD|ESEARCH|QUOTA|QUOTAROOT)|(\d+) (EXPUNGE|FETCH|RECENT|EXISTS))(?:(?: \[([^\]]+)\])?(?: (.+))?)?$/i,
+  RE_TAGGED = /^A(\d+) (OK|NO|BAD) ?(?:\[([^\]]+)\] )?(.*)$/i,
+  RE_CONTINUE = /^\+(?: (?:\[([^\]]+)\] )?(.+))?$/i,
+  RE_CRLF = /\r\n/g,
+  RE_HDR = /^([^:]+):[ \t]?(.+)?$/,
+  RE_ENCWORD = /=\?([^?*]*?)(?:\*.*?)?\?([qb])\?(.*?)\?=/gi,
+  RE_ENCWORD_END = /=\?([^?*]*?)(?:\*.*?)?\?([qb])\?(.*?)\?=$/i,
+  RE_ENCWORD_BEGIN = /^[ \t]=\?([^?*]*?)(?:\*.*?)?\?([qb])\?(.*?)\?=/i,
+  RE_QENC = /(?:=([a-fA-F0-9]{2}))|_/g,
+  RE_SEARCH_MODSEQ = /^(.+) \(MODSEQ (.+?)\)$/i,
+  RE_LWS_ONLY = /^[ \t]*$/;
 
 function Parser(stream, debug) {
   if (!(this instanceof Parser))
@@ -44,7 +44,7 @@ function Parser(stream, debug) {
   this.debug = debug;
 
   var self = this;
-  this._cbReadable = function() {
+  this._cbReadable = function () {
     if (self._ignoreReadable)
       return;
     if (self._literallen > 0 && !self._body)
@@ -59,7 +59,7 @@ function Parser(stream, debug) {
 }
 inherits(Parser, EventEmitter);
 
-Parser.prototype.setStream = function(stream) {
+Parser.prototype.setStream = function (stream) {
   if (this._stream)
     this._stream.removeListener('readable', this._cbReadable);
 
@@ -76,14 +76,14 @@ Parser.prototype.setStream = function(stream) {
   this._stream.on('readable', this._cbReadable);
 };
 
-Parser.prototype._tryread = function(n) {
+Parser.prototype._tryread = function (n) {
   if (this._stream.readable) {
     var r = this._stream.read(n);
     r && this._parse(r);
   }
 };
 
-Parser.prototype._parse = function(data) {
+Parser.prototype._parse = function (data) {
   var i = 0, datalen = data.length, idxlf;
 
   if (this._literallen > 0) {
@@ -162,7 +162,7 @@ Parser.prototype._parse = function(data) {
     this._tryread();
 };
 
-Parser.prototype._resTagged = function() {
+Parser.prototype._resTagged = function () {
   var m;
   if (m = RE_LITERAL.exec(this._buffer)) {
     // non-BODY literal -- buffer it
@@ -182,7 +182,7 @@ Parser.prototype._resTagged = function() {
     this._buffer = '';
 };
 
-Parser.prototype._resUntagged = function() {
+Parser.prototype._resUntagged = function () {
   var m;
   if (m = RE_BODYLITERAL.exec(this._buffer)) {
     // BODY literal -- stream it
@@ -220,9 +220,9 @@ Parser.prototype._resUntagged = function() {
     type = (m[1] || m[3]).toLowerCase();
 
     if (type === 'flags'
-        || type === 'search'
-        || type === 'capability'
-        || type === 'sort') {
+      || type === 'search'
+      || type === 'capability'
+      || type === 'sort') {
       if (m[5]) {
         if (type === 'search' && RE_SEARCH_MODSEQ.test(m[5])) {
           // CONDSTORE search response
@@ -238,7 +238,7 @@ Parser.prototype._resUntagged = function() {
             val = m[5].split(' ');
 
           if (type === 'search' || type === 'sort')
-            val = val.map(function(v) { return parseInt(v, 10); });
+            val = val.map(function (v) { return parseInt(v, 10); });
         }
       } else
         val = [];
@@ -278,10 +278,10 @@ Parser.prototype._resUntagged = function() {
     this._buffer = '';
 };
 
-Parser.prototype._resContinue = function() {
+Parser.prototype._resContinue = function () {
   var m = RE_CONTINUE.exec(this._buffer),
-      textCode,
-      text;
+    textCode,
+    text;
 
   this._buffer = '';
 
@@ -320,7 +320,7 @@ function parseTextCode(text, literals) {
 
 function parseESearch(text, literals) {
   var r = parseExpr(text.toUpperCase().replace('UID', ''), literals),
-      attrs = {};
+    attrs = {};
 
   // RFC4731 unfortunately is lacking on documentation, so we're going to
   // assume that the response text always begins with (TAG "A123") and skip that
@@ -339,7 +339,7 @@ function parseESearch(text, literals) {
 
 function parseId(text, literals) {
   var r = parseExpr(text, literals),
-      id = {};
+    id = {};
   if (r[0] === null)
     return null;
   for (var i = 0, len = r[0].length; i < len; i += 2)
@@ -350,7 +350,7 @@ function parseId(text, literals) {
 
 function parseQuota(text, literals) {
   var r = parseExpr(text, literals),
-      resources = {};
+    resources = {};
 
   for (var i = 0, len = r[1].length; i < len; i += 3) {
     resources[r[1][i].toLowerCase()] = {
@@ -379,7 +379,7 @@ function parseBoxList(text, literals) {
   return {
     flags: r[0],
     delimiter: r[1],
-    name: utf7.decode(''+r[2])
+    name: utf7.decode('' + r[2])
   };
 }
 
@@ -419,7 +419,7 @@ function parseStatus(text, literals) {
   for (var i = 0, len = r[1].length; i < len; i += 2)
     attrs[r[1][i].toLowerCase()] = r[1][i + 1];
   return {
-    name: utf7.decode(''+r[0]),
+    name: utf7.decode('' + r[0]),
     attrs: attrs
   };
 }
@@ -435,12 +435,12 @@ function parseFetch(text, literals, seqno) {
     else if (key === 'internaldate')
       val = new Date(val);
     else if (key === 'modseq') // always a list of one value
-      val = ''+val[0];
+      val = '' + val[0];
     else if (key === 'body' || key === 'bodystructure')
       val = parseBodyStructure(val);
     else if (m = RE_BODYINLINEKEY.exec(list[i])) {
       // a body was sent as a non-literal
-      val = Buffer.from(''+val);
+      val = Buffer.from('' + val);
       body = new ReadableStream();
       body._readableState.sync = false;
       body._read = EMPTY_READCB;
@@ -470,9 +470,9 @@ function parseBodyStructure(cur, literals, prefix, partID) {
       next = -1;
       while (Array.isArray(cur[++next])) {
         ret.push(parseBodyStructure(cur[next],
-                                    literals,
-                                    prefix + (prefix !== '' ? '.' : '')
-                                           + (partID++).toString(), 1));
+          literals,
+          prefix + (prefix !== '' ? '.' : '')
+          + (partID++).toString(), 1));
       }
       part = { type: cur[next++].toLowerCase() };
       if (partLen > next) {
@@ -527,8 +527,8 @@ function parseBodyStructure(cur, literals, prefix, partID) {
         ++next;
       }
       if ((part.type === 'text'
-           || (part.type === 'message' && part.subtype === 'rfc822'))
-          && partLen > next)
+        || (part.type === 'message' && part.subtype === 'rfc822'))
+        && partLen > next)
         part.lines = cur[next++];
       if (typeof cur[1] === 'string' && partLen > next)
         part.md5 = cur[next++];
@@ -644,11 +644,11 @@ function parseEnvelopeAddresses(list) {
 function parseExpr(o, literals, result, start, useBrackets) {
   start = start || 0;
   var inQuote = false,
-      lastPos = start - 1,
-      isTop = false,
-      isBody = false,
-      escaping = false,
-      val;
+    lastPos = start - 1,
+    isTop = false,
+    isBody = false,
+    escaping = false,
+    val;
 
   if (useBrackets === undefined)
     useBrackets = true;
@@ -670,8 +670,8 @@ function parseExpr(o, literals, result, start, useBrackets) {
       } else if (o.str[i] === '"')
         inQuote = true;
       else if (o.str[i] === ' '
-               || o.str[i] === ')'
-               || (useBrackets && o.str[i] === ']')) {
+        || o.str[i] === ')'
+        || (useBrackets && o.str[i] === ']')) {
         if (i - (lastPos + 1) > 0) {
           val = convStr(o.str.substring(lastPos + 1, i), literals);
           result.push(val);
@@ -681,8 +681,8 @@ function parseExpr(o, literals, result, start, useBrackets) {
         lastPos = i;
       } else if ((o.str[i] === '(' || (useBrackets && o.str[i] === '['))) {
         if (o.str[i] === '['
-            && i - 4 >= start
-            && o.str.substring(i - 4, i).toUpperCase() === 'BODY') {
+          && i - 4 >= start
+          && o.str.substring(i - 4, i).toUpperCase() === 'BODY') {
           isBody = true;
           lastPos = i - 5;
         } else {
@@ -801,7 +801,7 @@ function decodeBytes(buf, encoding, offset, mlen, pendoffset, state, nextBuf) {
       nextBuf.copy(lookaheadBuf, buf.length);
       try {
         lookahead = jsencoding.TextDecoder(encoding).decode(lookaheadBuf);
-      } catch(e) {
+      } catch (e) {
         // cannot decode the lookahead, do nothing
       }
       if (lookahead !== undefined) {
@@ -895,8 +895,8 @@ function decodeWords(str, state) {
   while (m = RE_ENCWORD.exec(str)) {
     seq = {
       consecutive: (pendoffset > -1
-                    ? RE_LWS_ONLY.test(str.substring(pendoffset, m.index))
-                    : false),
+        ? RE_LWS_ONLY.test(str.substring(pendoffset, m.index))
+        : false),
       charset: m[1].toLowerCase(),
       encoding: m[2].toLowerCase(),
       chunk: m[3],
@@ -907,9 +907,9 @@ function decodeWords(str, state) {
     };
     lastReplace = replaces.length && replaces[replaces.length - 1];
     if (seq.consecutive
-        && seq.charset === lastReplace.charset
-        && seq.encoding === lastReplace.encoding
-        && seq.encoding === 'q') {
+      && seq.charset === lastReplace.charset
+      && seq.encoding === lastReplace.encoding
+      && seq.encoding === 'q') {
       lastReplace.length += seq.length + seq.index - pendoffset;
       lastReplace.chunk += seq.chunk;
     } else {
@@ -948,13 +948,13 @@ function decodeWords(str, state) {
     if (Array.isArray(seq)) {
       for (j = 0, lenj = seq.length; j < lenj; ++j) {
         str = str.substring(0, seq[j].fromOffset)
-              + seq[j].val
-              + str.substring(seq[j].toOffset);
+          + seq[j].val
+          + str.substring(seq[j].toOffset);
       }
     } else {
       str = str.substring(0, seq.fromOffset)
-            + seq.val
-            + str.substring(seq.toOffset);
+        + seq.val
+        + str.substring(seq.toOffset);
     }
   }
 
@@ -963,17 +963,17 @@ function decodeWords(str, state) {
 
 function parseHeader(str, noDecode) {
   var lines = str.split(RE_CRLF),
-      len = lines.length,
-      header = {},
-      state = {
-        buffer: undefined,
-        encoding: undefined,
-        consecutive: false,
-        replaces: undefined,
-        curReplace: undefined,
-        remainder: undefined
-      },
-      m, h, i, val;
+    len = lines.length,
+    header = {},
+    state = {
+      buffer: undefined,
+      encoding: undefined,
+      consecutive: false,
+      replaces: undefined,
+      curReplace: undefined,
+      remainder: undefined
+    },
+    m, h, i, val;
 
   for (i = 0; i < len; ++i) {
     if (lines[i].length === 0)
@@ -985,7 +985,7 @@ function parseHeader(str, noDecode) {
       val = lines[i];
       if (!noDecode) {
         if (RE_ENCWORD_END.test(lines[i - 1])
-            && RE_ENCWORD_BEGIN.test(val)) {
+          && RE_ENCWORD_BEGIN.test(val)) {
           // RFC2047 says to *ignore* leading whitespace in folded header values
           // for adjacent encoded-words ...
           val = val.substring(1);
@@ -1019,8 +1019,4 @@ function parseHeader(str, noDecode) {
   return header;
 }
 
-exports.Parser = Parser;
-exports.parseExpr = parseExpr;
-exports.parseEnvelopeAddresses = parseEnvelopeAddresses;
-exports.parseBodyStructure = parseBodyStructure;
-exports.parseHeader = parseHeader;
+export { Parser, parseExpr, parseEnvelopeAddresses, parseBodyStructure, parseHeader };
