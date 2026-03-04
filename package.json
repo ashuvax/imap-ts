@@ -6,6 +6,13 @@
     "license": "MIT",
     "main": "./lib/Connection.js",
     "types": "./lib/Connection.d.ts",
+    "exports": {
+        ".": {
+            "types": "./lib/Connection.d.ts",
+            "require": "./lib/Connection.js",
+            "default": "./lib/Connection.js"
+        }
+    },
     "files": [
         "lib",
         "README.md",
