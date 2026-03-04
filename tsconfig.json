@@ -6,7 +6,7 @@
         "rootDir": "src",
         "outDir": "lib",
         "declaration": true,
-        "esModuleInterop": false,
+        "esModuleInterop": true,
         "strict": false,
         "skipLibCheck": true,
         "forceConsistentCasingInFileNames": true
