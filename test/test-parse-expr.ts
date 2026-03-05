@@ -3,7 +3,9 @@ import test from 'node:test';
 import { inspect } from 'node:util';
 import { parseExpr } from '../lib/Parser';
 
-type ExprCase = { source: string; expected: unknown; what: string };
+type ExprPrimitive = string | number | boolean | null | undefined;
+type ExprValue = ExprPrimitive | Date | ExprValue[] | { [key: string]: ExprValue };
+type ExprCase = { source: string; expected: ExprValue; what: string };
 
 const cases: ExprCase[] = [
     { source: '', expected: [], what: 'Empty value' },

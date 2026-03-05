@@ -102,7 +102,7 @@ var CRLF = '\r\n';
 
   try {
     result = parseHeader(v.source.join(''));
-  } catch (e: unknown) {
+  } catch (e) {
     const msg = e instanceof Error ? e.stack ?? e.message : String(e);
     console.log(makeMsg(v.what, 'JS Exception: ' + msg));
     return;

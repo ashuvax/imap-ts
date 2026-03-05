@@ -6,6 +6,22 @@ import { Parser } from '../lib/Parser';
 
 var CR = '\r', LF = '\n', CRLF = CR + LF;
 
+type ParserPrimitive = string | number | boolean | null | undefined;
+type ParserEventValue = ParserPrimitive | Date | ParserEventValue[] | { [key: string]: ParserEventValue };
+type ParserBodyInfo = { seqno: number; which: string; size: number };
+type ParserEmitter = NodeJS.EventEmitter & {
+  on(event: 'tagged' | 'untagged' | 'continue', listener: (info: ParserEventValue) => void): ParserEmitter;
+  on(event: 'other', listener: (line: string) => void): ParserEmitter;
+  on(event: 'body', listener: (stream: NodeJS.ReadableStream, info: ParserBodyInfo) => void): ParserEmitter;
+};
+type ParserCtor = new (stream: Readable, debug?: (message: string) => void) => ParserEmitter;
+type ParserCase = {
+  source: string[];
+  expected: ParserEventValue[];
+  what: string;
+  bodySHA1s?: string[];
+};
+
 [
   {
     source: ['A1 OK LOGIN completed', CRLF],
@@ -559,25 +575,25 @@ var CR = '\r', LF = '\n', CRLF = CR + LF;
     ],
     what: 'Tagged OK (no text code, no text)'
   },
-].forEach(function (v: any) {
+].forEach(function (v: ParserCase) {
   const ss = new Readable({ read() { } });
-  let p: any;
-  const result: unknown[] = [];
+  const result: ParserEventValue[] = [];
 
-  p = Reflect.construct(Parser as any, [ss, undefined]);
-  p.on('tagged', function (info: unknown) {
+  const ParserConstructor = Parser as ParserCtor;
+  const p = Reflect.construct(ParserConstructor, [ss, undefined]);
+  p.on('tagged', function (info: ParserEventValue) {
     result.push(info);
   });
-  p.on('untagged', function (info: unknown) {
+  p.on('untagged', function (info: ParserEventValue) {
     result.push(info);
   });
-  p.on('continue', function (info: unknown) {
+  p.on('continue', function (info: ParserEventValue) {
     result.push(info);
   });
-  p.on('other', function (line: unknown) {
+  p.on('other', function (line: string) {
     result.push(line);
   });
-  p.on('body', function (stream: NodeJS.ReadableStream, info: unknown) {
+  p.on('body', function (stream: NodeJS.ReadableStream, info: ParserBodyInfo) {
     result.push(info);
     const bodySha1s: string[] | undefined = v.bodySHA1s;
     if (Array.isArray(bodySha1s)) {
@@ -605,7 +621,7 @@ var CR = '\r', LF = '\n', CRLF = CR + LF;
     v.source.forEach(function (chunk: string) {
       ss.push(chunk);
     });
-  } catch (e: unknown) {
+  } catch (e) {
     const msg = e instanceof Error ? e.stack ?? e.message : String(e);
     console.log(makeMsg(v.what, 'JS Exception: ' + msg));
     return;

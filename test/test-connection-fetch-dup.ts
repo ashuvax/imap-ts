@@ -4,6 +4,8 @@ import Imap from '../lib/Connection';
 
 const CRLF = '\r\n';
 
+type FetchAttrs = { uid: number; date: Date; flags: string[] };
+
 const responses = [
   ['* CAPABILITY IMAP4rev1 UNSELECT IDLE NAMESPACE QUOTA CHILDREN',
     'A0 OK Thats all she wrote!',
@@ -42,9 +44,9 @@ const responses = [
   ].join(CRLF)
 ];
 
-let attrsResult: unknown;
+let attrsResult: FetchAttrs | undefined;
 
-const server = createServer((socket: any) => {
+const server = createServer((socket) => {
   socket.write('* OK asdf\r\n');
   let pending = '';
 
@@ -76,8 +78,8 @@ server.listen(0, '127.0.0.1', () => {
   imap.on('ready', () => {
     imap.openBox('INBOX', true, () => {
       const fetchReq = imap.seq.fetch(1);
-      fetchReq.on('message', (message: any) => {
-        message.once('attributes', (attrs: unknown) => {
+      fetchReq.on('message', (message: NodeJS.EventEmitter) => {
+        message.once('attributes', (attrs: FetchAttrs) => {
           attrsResult = attrs;
         });
       });

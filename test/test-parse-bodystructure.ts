@@ -3,9 +3,12 @@ import test from 'node:test';
 import { inspect } from 'node:util';
 import { parseBodyStructure } from '../lib/Parser';
 
+type ParsedPrimitive = string | number | boolean | null | undefined;
+type ParsedValue = ParsedPrimitive | Date | ParsedValue[] | { [key: string]: ParsedValue };
+
 type BodyCase = {
     source: string;
-    expected: unknown;
+    expected: ParsedValue;
     what: string;
 };
 

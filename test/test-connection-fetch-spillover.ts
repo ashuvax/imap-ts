@@ -7,6 +7,7 @@ import Imap from '../lib/Connection';
 
 type FetchAttrs = { uid: number; date: Date; flags: string[] };
 type FetchBodyInfo = { seqno: number; which: string; size: number };
+type SpilloverStream = NodeJS.ReadableStream & { _read: () => void };
 
 const CRLF = '\r\n';
 
@@ -107,8 +108,8 @@ srv.listen(0, '127.0.0.1', () => {
             const fetchReq = imap.seq.fetch([1, 2], { bodies: ['TEXT'] });
             let bodyIndex = -1;
 
-            fetchReq.on('message', (message: any) => {
-                message.on('body', (stream: any, info: FetchBodyInfo) => {
+            fetchReq.on('message', (message: NodeJS.EventEmitter) => {
+                message.on('body', (stream: SpilloverStream, info: FetchBodyInfo) => {
                     ++bodyIndex;
                     bodyInfo.push(info);
                     body[bodyIndex] = '';

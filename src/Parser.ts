@@ -25,7 +25,7 @@ const CH_LF = 10,
   RE_SEARCH_MODSEQ = /^(.+) \(MODSEQ (.+?)\)$/i,
   RE_LWS_ONLY = /^[ \t]*$/;
 
-function Parser(stream, debug) {
+function Parser(stream: NodeJS.ReadableStream, debug?: (message: string) => void) {
   EventEmitter.call(this);
 
   this._stream = undefined;
@@ -526,7 +526,7 @@ function parseBodyStructure(cur, literals = [], prefix = undefined, partID = 1) 
       if (typeof cur[1] === 'string' && partLen > next)
         part.md5 = cur[next++];
     }
-    // add any extra fields that may or may not be omitted entirely
+    // add optional extra fields that may or may not be omitted entirely
     parseStructExtra(part, partLen, cur, next);
     ret.unshift(part);
   }
@@ -573,7 +573,7 @@ function parseStructExtra(part, partLen, cur, next) {
     part.location = cur[next++];
   if (partLen > next) {
     // extension stuff introduced by later RFCs
-    // this can really be any value: a string, number, or (un)nested list
+    // this can be various value types: string, number, or (un)nested list
     // let's not parse it for now ...
     part.extensions = cur[next];
   }
@@ -926,7 +926,7 @@ function decodeWords(str, state = undefined) {
       next = replaces[i + 1];
       if (next && next.consecutive && next.encoding === m.encoding
         && next.charset === m.charset) {
-        // we use the next base64 chunk, if any, to determine the integrity
+        // we use the next base64 chunk, when present, to determine the integrity
         // of the current chunk
         next.buf = Buffer.from(next.chunk, 'base64');
       }
@@ -954,7 +954,7 @@ function decodeWords(str, state = undefined) {
   return str;
 }
 
-function parseHeader(str, noDecode = false) {
+function parseHeader(str: string, noDecode = false): Record<string, string[]> {
   var lines = str.split(RE_CRLF),
     len = lines.length,
     header = {},
@@ -1012,4 +1012,39 @@ function parseHeader(str, noDecode = false) {
   return header;
 }
 
-export { Parser, parseExpr, parseEnvelopeAddresses, parseBodyStructure, parseHeader };
+type ParserDebug = (message: string) => void;
+type ImapPrimitive = string | number | boolean | null;
+type ImapValue = ImapPrimitive | Date | ImapValue[] | { [key: string]: ImapValue };
+type ParserConstructor = {
+  new(stream: NodeJS.ReadableStream, debug?: ParserDebug): NodeJS.EventEmitter;
+  (stream: NodeJS.ReadableStream, debug?: ParserDebug): void;
+};
+type ParseExprFn = (
+  expressionSource: string | { str: string },
+  literals?: Array<string | Buffer>,
+  result?: ImapValue[],
+  start?: number,
+  useBrackets?: boolean,
+) => ImapValue[];
+type ParseBodyStructureFn = (
+  cur: string | ImapValue[],
+  literals?: Array<string | Buffer>,
+  prefix?: string,
+  partID?: number,
+) => ImapValue[];
+type ParseEnvelopeAddressesFn = (list: ImapValue) => ImapValue;
+type ParseHeaderFn = (str: string, noDecode?: boolean) => Record<string, string[]>;
+
+const ParserExport = Parser as ParserConstructor;
+const parseExprExport = parseExpr as ParseExprFn;
+const parseEnvelopeAddressesExport = parseEnvelopeAddresses as ParseEnvelopeAddressesFn;
+const parseBodyStructureExport = parseBodyStructure as ParseBodyStructureFn;
+const parseHeaderExport = parseHeader as ParseHeaderFn;
+
+export {
+  ParserExport as Parser,
+  parseExprExport as parseExpr,
+  parseEnvelopeAddressesExport as parseEnvelopeAddresses,
+  parseBodyStructureExport as parseBodyStructure,
+  parseHeaderExport as parseHeader,
+};

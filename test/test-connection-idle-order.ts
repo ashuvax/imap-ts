@@ -2,9 +2,12 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:net';
 import Imap from '../lib/Connection';
 
-let result: unknown;
+type FetchAttrs = { uid: number; date: Date; flags: string[] };
+type FetchBodyInfo = { seqno: number; which: string; size: number };
+
+let result: FetchAttrs | undefined;
 let body = '';
-let bodyInfo: unknown;
+let bodyInfo: FetchBodyInfo | undefined;
 
 const CRLF = '\r\n';
 
@@ -113,14 +116,14 @@ srv.listen(0, '127.0.0.1', () => {
         srv.close();
         imap.openBox('INBOX', true, () => {
             const fetchReq = imap.seq.fetch(1, { bodies: ['TEXT'] });
-            fetchReq.on('message', (message: any) => {
-                message.on('body', (stream: NodeJS.ReadableStream, info: unknown) => {
+            fetchReq.on('message', (message: NodeJS.EventEmitter) => {
+                message.on('body', (stream: NodeJS.ReadableStream, info: FetchBodyInfo) => {
                     bodyInfo = info;
                     stream.on('data', (chunk: Buffer) => {
                         body += chunk.toString('utf8');
                     });
                 });
-                message.on('attributes', (attrs: unknown) => {
+                message.on('attributes', (attrs: FetchAttrs) => {
                     result = attrs;
                 });
             });

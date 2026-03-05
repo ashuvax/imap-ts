@@ -115,7 +115,7 @@ import { parseEnvelopeAddresses, parseExpr } from '../lib/Parser';
 
   try {
     result = parseEnvelopeAddresses(parseExpr(v.source));
-  } catch (e: unknown) {
+  } catch (e) {
     const msg = e instanceof Error ? e.stack ?? e.message : String(e);
     console.log(makeMsg(v.what, 'JS Exception: ' + msg));
     return;

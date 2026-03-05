@@ -1,4 +1,5 @@
 import * as tls from 'tls';
+import type { ConnectionOptions } from 'tls';
 import { Socket } from 'net';
 import { EventEmitter } from 'events';
 import { inherits, inspect } from 'util';
@@ -42,7 +43,7 @@ const MAX_INT = 9007199254740992,
   RE_ESCAPE = /\\\\/g,
   RE_INTEGER = /^\d+$/;
 
-function Connection(config) {
+function Connection(config?: Connection.Config) {
   EventEmitter.call(this);
 
   config || (config = {});
@@ -641,7 +642,7 @@ Connection.prototype._store = function (which, uids, cfg, cb) {
       if (items[i][0] !== '\\')
         items[i] = '\\' + items[i];
     } else {
-      // keyword contains any char except control characters (%x00-1F and %x7F)
+      // keyword contains all chars except control characters (%x00-1F and %x7F)
       // and: '(', ')', '{', ' ', '%', '*', '\', '"', ']'
       if (RE_INVALID_KW_CHARS.test(items[i])) {
         throw new Error('The keyword "' + items[i]
@@ -724,7 +725,7 @@ Connection.prototype._move = function (which, uids, boxTo, cb) {
         // actions.
         task = 2;
       }
-      // Make sure we don't expunge any messages marked as Deleted except the
+      // Make sure we do not expunge messages marked as Deleted except the
       // one we are moving
       if (task === 0) {
         self.search(['DELETED'], function (e, result) {
@@ -1673,7 +1674,7 @@ Connection.prototype._login = function () {
       if (self.serverSupports('AUTH=XOAUTH') && self._config.xoauth) {
         self._caps = undefined;
         cmd = 'AUTHENTICATE XOAUTH';
-        // are there any servers that support XOAUTH/XOAUTH2 and not SASL-IR?
+        // are there servers that support XOAUTH/XOAUTH2 and not SASL-IR?
         //if (self.serverSupports('SASL-IR'))
         cmd += ' ' + escape(self._config.xoauth);
         self._enqueue(cmd, checkCaps);
@@ -1809,7 +1810,188 @@ Connection.prototype._enqueue = function (fullcmd, promote, cb) {
 
 Connection.parseHeader = parseHeader; // from Parser.js
 
-export = Connection;
+type MessageSource = number | string | Array<number | string>;
+type ErrorOnlyCallback = (error: Error) => void;
+type PrimitiveValue = string | number | boolean | null;
+type ImapExtensionValue = PrimitiveValue | Date | ImapExtensionValue[] | { [key: string]: ImapExtensionValue };
+type EventArgument = ImapExtensionValue | Buffer | NodeJS.ReadableStream;
+type ImapSearchValue = string | number | Date | MessageSource;
+type SearchCriteria = Array<string | [string, ...ImapSearchValue[]]>;
+type Modifiers = { [key: string]: ImapExtensionValue };
+type NamespaceExtension = { [key: string]: string[] } | null;
+type NamespaceEntry = { prefix: string; delimiter: string; extensions?: NamespaceExtension };
+type ImapBodyStructure = ImapExtensionValue;
+
+interface Connection extends EventEmitter, Connection.MessageFunctions {
+  state: string;
+  delimiter: string;
+  namespaces: {
+    personal: NamespaceEntry[] | null;
+    other: NamespaceEntry[] | null;
+    shared: NamespaceEntry[] | null;
+  };
+  seq: Connection.MessageFunctions;
+  debug?: (message: string) => void;
+  connect(): void;
+  end(): void;
+  destroy(): void;
+  openBox(mailboxName: string, callback: (error: Error, mailbox: Connection.Box) => void): void;
+  openBox(mailboxName: string, openReadOnly: boolean, callback: (error: Error, mailbox: Connection.Box) => void): void;
+  openBox(
+    mailboxName: string,
+    openReadOnly: boolean,
+    modifiers: Modifiers,
+    callback: (error: Error, mailbox: Connection.Box) => void,
+  ): void;
+  closeBox(callback: ErrorOnlyCallback): void;
+  closeBox(autoExpunge: boolean, callback: ErrorOnlyCallback): void;
+  addBox(mailboxName: string, callback: ErrorOnlyCallback): void;
+  delBox(mailboxName: string, callback: ErrorOnlyCallback): void;
+  renameBox(oldMailboxName: string, newMailboxName: string, callback: (error: Error, mailbox: Connection.Box) => void): void;
+  subscribeBox(mailboxName: string, callback: ErrorOnlyCallback): void;
+  unsubscribeBox(mailboxName: string, callback: ErrorOnlyCallback): void;
+  status(mailboxName: string, callback: (error: Error, mailbox: Connection.Box) => void): void;
+  getBoxes(callback: (error: Error, mailboxes: Connection.MailBoxes) => void): void;
+  getBoxes(nsPrefix: string, callback: (error: Error, mailboxes: Connection.MailBoxes) => void): void;
+  getSubscribedBoxes(callback: (error: Error, mailboxes: Connection.MailBoxes) => void): void;
+  getSubscribedBoxes(nsPrefix: string, callback: (error: Error, mailboxes: Connection.MailBoxes) => void): void;
+  expunge(callback: ErrorOnlyCallback): void;
+  expunge(uids: MessageSource, callback: ErrorOnlyCallback): void;
+  append(msgData: string | Buffer, callback: ErrorOnlyCallback): void;
+  append(msgData: string | Buffer, options: Connection.AppendOptions, callback: ErrorOnlyCallback): void;
+}
+
+namespace Connection {
+  export interface Config {
+    user?: string;
+    password?: string;
+    xoauth?: string;
+    xoauth2?: string;
+    host?: string;
+    port?: number;
+    tls?: boolean;
+    tlsOptions?: ConnectionOptions;
+    autotls?: 'always' | 'required' | 'never';
+    localAddress?: string;
+    socket?: Socket;
+    socketTimeout?: number;
+    allowInsecureAuth?: boolean;
+    connTimeout?: number;
+    authTimeout?: number;
+    keepalive?: boolean | KeepAlive;
+    debug?: (message: string) => void;
+  }
+
+  export interface KeepAlive {
+    interval?: number;
+    idleInterval?: number;
+    forceNoop?: boolean;
+  }
+
+  export interface Box {
+    name: string;
+    readOnly?: boolean;
+    newKeywords: boolean;
+    uidvalidity: number;
+    uidnext: number;
+    flags: string[];
+    permFlags: string[];
+    persistentUIDs: boolean;
+    messages: {
+      total: number;
+      new: number;
+      unseen: number;
+    };
+    highestmodseq: string;
+  }
+
+  export interface ImapMessageBodyInfo {
+    which: string;
+    size: number;
+  }
+
+  export interface ImapMessageAttributes {
+    uid: number;
+    flags: string[];
+    date: Date;
+    struct?: ImapBodyStructure[];
+    size?: number;
+  }
+
+  export interface ImapMessage extends NodeJS.EventEmitter {
+    on(event: 'body', listener: (stream: NodeJS.ReadableStream, info: ImapMessageBodyInfo) => void): this;
+    on(event: 'attributes', listener: (attrs: ImapMessageAttributes) => void): this;
+    on(event: 'end', listener: () => void): this;
+    on(event: string | symbol, listener: (...args: EventArgument[]) => void): this;
+  }
+
+  export interface FetchOptions {
+    markSeen?: boolean;
+    struct?: boolean;
+    envelope?: boolean;
+    size?: boolean;
+    modifiers?: Modifiers;
+    bodies?: string | string[];
+  }
+
+  export interface ImapFetch extends NodeJS.EventEmitter {
+    on(event: 'message', listener: (message: ImapMessage, seqno: number) => void): this;
+    on(event: 'error', listener: (error: Error) => void): this;
+    on(event: 'end', listener: () => void): this;
+    on(event: string | symbol, listener: (...args: EventArgument[]) => void): this;
+  }
+
+  export interface Folder {
+    attribs: string[];
+    delimiter: string;
+    children: MailBoxes | null;
+    parent: Folder | null;
+  }
+
+  export interface MailBoxes {
+    [name: string]: Folder;
+  }
+
+  export interface AppendOptions {
+    mailbox?: string;
+    flags?: string | string[];
+    date?: Date;
+  }
+
+  export type SortCriteria =
+    | 'ARRIVAL' | '-ARRIVAL'
+    | 'CC' | '-CC'
+    | 'DATE' | '-DATE'
+    | 'FROM' | '-FROM'
+    | 'SIZE' | '-SIZE'
+    | 'SUBJECT' | '-SUBJECT'
+    | 'TO' | '-TO';
+
+  export interface MessageFunctions {
+    search(criteria: SearchCriteria, callback: (error: Error, uids: number[]) => void): void;
+    sort(sortCriteria: SortCriteria[], searchCriteria: SearchCriteria, callback: (error: Error, uids: number[]) => void): void;
+    fetch(source: MessageSource, options?: FetchOptions): ImapFetch;
+    copy(source: MessageSource, mailboxName: string, callback: ErrorOnlyCallback): void;
+    move(source: MessageSource, mailboxName: string, callback: ErrorOnlyCallback): void;
+    addFlags(source: MessageSource, flags: string | string[], callback: ErrorOnlyCallback): void;
+    delFlags(source: MessageSource, flags: string | string[], callback: ErrorOnlyCallback): void;
+    setFlags(source: MessageSource, flags: string | string[], callback: ErrorOnlyCallback): void;
+    addKeywords(source: MessageSource, keywords: string | string[], callback: ErrorOnlyCallback): void;
+    delKeywords(source: MessageSource, keywords: string | string[], callback: ErrorOnlyCallback): void;
+    setKeywords(source: MessageSource, keywords: string | string[], callback: ErrorOnlyCallback): void;
+    serverSupports(capability: string): boolean;
+  }
+}
+
+interface ConnectionConstructor {
+  new(config?: Connection.Config): Connection;
+  (config?: Connection.Config): void;
+  parseHeader(rawHeader: string, disableAutoDecode?: boolean): { [header: string]: string[] };
+}
+
+const ConnectionExport = Connection as ConnectionConstructor;
+
+export = ConnectionExport;
 
 // utilities -------------------------------------------------------------------
 
@@ -2149,4 +2331,3 @@ function objEquiv(leftObject, rightObject) {
   return true;
 }
 
-export { };
