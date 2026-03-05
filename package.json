@@ -1,16 +1,49 @@
-{ "name": "imap",
+{
+  "name": "imap-ts",
   "version": "0.8.19",
+  "description": "A TypeScript-first IMAP client for Node.js",
   "author": "Brian White <mscdex@mscdex.net>",
-  "description": "An IMAP module for node.js that makes communicating with IMAP servers easy",
-  "main": "./lib/Connection",
-  "dependencies": {
-    "utf7": ">=1.0.2"
+  "license": "MIT",
+  "type": "commonjs",
+  "main": "./lib/Connection.js",
+  "types": "./lib/Connection.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/Connection.d.ts",
+      "require": "./lib/Connection.js",
+      "default": "./lib/Connection.js"
+    }
   },
+  "files": [
+    "lib",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
-    "test": "node test/test.js"
+    "build": "tsc -p tsconfig.json",
+    "clean": "node -e \"require('fs').rmSync('lib',{recursive:true,force:true})\"",
+    "prepublishOnly": "npm run clean && npm run build && npm test",
+    "test": "npm run build && npm run typecheck:test && node -r ts-node/register --test test/test-*.ts",
+    "typecheck:test": "tsc -p tsconfig.test.json"
   },
-  "engines": { "node": ">=10.0.0" },
-  "keywords": [ "imap", "mail", "email", "reader", "client" ],
-  "licenses": [ { "type": "MIT", "url": "http://github.com/mscdex/node-imap/raw/master/LICENSE" } ],
-  "repository": { "type": "git", "url": "http://github.com/mscdex/node-imap.git" }
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "keywords": [
+    "imap",
+    "mail",
+    "email",
+    "reader",
+    "client",
+    "typescript"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ashuvax/imap-ts"
+  },
+  "devDependencies": {
+    "@types/node": "^25.3.3",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.9.3"
+  }
 }
