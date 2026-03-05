@@ -1,4 +1,4 @@
-import * as tls from 'tls';
+import tls from 'tls';
 import type { ConnectionOptions } from 'tls';
 import { Socket } from 'net';
 import { EventEmitter } from 'events';
@@ -1983,15 +1983,7 @@ namespace Connection {
   }
 }
 
-interface ConnectionConstructor {
-  new(config?: Connection.Config): Connection;
-  (config?: Connection.Config): void;
-  parseHeader(rawHeader: string, disableAutoDecode?: boolean): { [header: string]: string[] };
-}
-
-const ConnectionExport = Connection as ConnectionConstructor;
-
-export = ConnectionExport;
+export = Connection;
 
 // utilities -------------------------------------------------------------------
 
@@ -2330,4 +2322,7 @@ function objEquiv(leftObject, rightObject) {
   }
   return true;
 }
+
+
+
 

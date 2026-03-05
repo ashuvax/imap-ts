@@ -1,48 +1,49 @@
 {
-    "name": "imap-ts",
-    "version": "0.8.19",
-    "description": "A TypeScript-first IMAP client for Node.js",
-    "author": "Brian White <mscdex@mscdex.net>",
-    "license": "MIT",
-    "type": "commonjs",
-    "main": "./lib/Connection.js",
-    "types": "./lib/Connection.d.ts",
-    "exports": {
-        ".": {
-            "types": "./lib/Connection.d.ts",
-            "require": "./lib/Connection.js",
-            "default": "./lib/Connection.js"
-        }
-    },
-    "files": [
-        "lib",
-        "README.md",
-        "LICENSE"
-    ],
-    "scripts": {
-        "build": "tsc -p tsconfig.json",
-        "clean": "node -e \"require('fs').rmSync('lib',{recursive:true,force:true})\"",
-        "prepublishOnly": "npm run clean && npm run build && npm test",
-        "test": "npm run build && node -r ts-node/register/transpile-only --test test/test-*.ts"
-    },
-    "engines": {
-        "node": ">=18.0.0"
-    },
-    "keywords": [
-        "imap",
-        "mail",
-        "email",
-        "reader",
-        "client",
-        "typescript"
-    ],
-    "repository": {
-        "type": "git",
-        "url": "https://github.com/ashuvax/imap-ts"
-    },
-    "devDependencies": {
-        "@types/node": "^25.3.3",
-        "ts-node": "^10.9.2",
-        "typescript": "^5.9.3"
-    }
+    "name":  "imap-ts",
+    "version":  "0.8.19",
+    "description":  "A TypeScript-first IMAP client for Node.js",
+    "author":  "Brian White \u003cmscdex@mscdex.net\u003e",
+    "license":  "MIT",
+    "type":  "commonjs",
+    "main":  "./lib/Connection.js",
+    "types":  "./lib/Connection.d.ts",
+    "exports":  {
+                    ".":  {
+                              "types":  "./lib/Connection.d.ts",
+                              "require":  "./lib/Connection.js",
+                              "default":  "./lib/Connection.js"
+                          }
+                },
+    "files":  [
+                  "lib",
+                  "README.md",
+                  "LICENSE"
+              ],
+    "scripts":  {
+                    "build":  "tsc -p tsconfig.json",
+                    "clean":  "node -e \"require(\u0027fs\u0027).rmSync(\u0027lib\u0027,{recursive:true,force:true})\"",
+                    "prepublishOnly":  "npm run clean \u0026\u0026 npm run build \u0026\u0026 npm test",
+                    "test":  "npm run build \u0026\u0026 npm run typecheck:test \u0026\u0026 node -r ts-node/register --test test/test-*.ts",
+                    "typecheck:test":  "tsc -p tsconfig.test.json"
+                },
+    "engines":  {
+                    "node":  "\u003e=18.0.0"
+                },
+    "keywords":  [
+                     "imap",
+                     "mail",
+                     "email",
+                     "reader",
+                     "client",
+                     "typescript"
+                 ],
+    "repository":  {
+                       "type":  "git",
+                       "url":  "https://github.com/ashuvax/imap-ts"
+                   },
+    "devDependencies":  {
+                            "@types/node":  "^25.3.3",
+                            "ts-node":  "^10.9.2",
+                            "typescript":  "^5.9.3"
+                        }
 }

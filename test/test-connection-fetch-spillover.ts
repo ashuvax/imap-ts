@@ -1,13 +1,28 @@
 // Test for _at least_ GH Issues #345, #379, #392, #411
 
 import assert from 'node:assert/strict';
-import * as crypto from 'node:crypto';
+import crypto from 'node:crypto';
 import { createServer } from 'node:net';
 import Imap from '../lib/Connection';
 
 type FetchAttrs = { uid: number; date: Date; flags: string[] };
 type FetchBodyInfo = { seqno: number; which: string; size: number };
 type SpilloverStream = NodeJS.ReadableStream & { _read: () => void };
+function getImapSock(imap: object) {
+    const sock = Reflect.get(imap, '_sock');
+    if (!sock || typeof sock.push !== 'function') {
+        throw new Error('Expected internal _sock with push()');
+    }
+    return sock;
+}
+
+function tryReadParser(imap: object) {
+    const parser = Reflect.get(imap, '_parser');
+    if (!parser || typeof parser._tryread !== 'function') {
+        throw new Error('Expected internal _parser with _tryread()');
+    }
+    parser._tryread();
+}
 
 const CRLF = '\r\n';
 
@@ -128,15 +143,15 @@ srv.listen(0, '127.0.0.1', () => {
                                 stream._read = () => {
                                     readCalled = true;
                                     stream._read = oldRead;
-                                    imap._sock.push(bytes.substring(100, 200)
+                                    getImapSock(imap).push(bytes.substring(100, 200)
                                         + ')'
                                         + CRLF
                                         + 'A5 OK Success'
                                         + CRLF);
-                                    imap._parser._tryread();
+                                    tryReadParser(imap);
                                 };
 
-                                imap._sock.push(bytes.substring(20000)
+                                getImapSock(imap).push(bytes.substring(20000)
                                     + ')'
                                     + CRLF
                                     + '* 2 FETCH (UID 1001 FLAGS (\\Seen) INTERNALDATE "05-Sep-2004 00:38:13 +0000" BODY[TEXT] {200}'
@@ -146,7 +161,7 @@ srv.listen(0, '127.0.0.1', () => {
                                 // if we got this far, then we didn't get an exception and we
                                 // are running with the bug fix in place
                                 if (!readCalled) {
-                                    imap._sock.push(bytes.substring(100, 200)
+                                    getImapSock(imap).push(bytes.substring(100, 200)
                                         + ')'
                                         + CRLF
                                         + 'A5 OK Success'
@@ -200,3 +215,8 @@ process.once('exit', () => {
 });
 
 export { };
+
+
+
+
+

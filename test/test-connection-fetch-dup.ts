@@ -73,9 +73,9 @@ server.listen(0, '127.0.0.1', () => {
     host: '127.0.0.1',
     port: address.port,
     keepalive: false
-  }]);
+    }]);
 
-  imap.on('ready', () => {
+    imap.on('ready', () => {
     imap.openBox('INBOX', true, () => {
       const fetchReq = imap.seq.fetch(1);
       fetchReq.on('message', (message: NodeJS.EventEmitter) => {
@@ -102,3 +102,5 @@ process.once('exit', () => {
   });
 });
 export { };
+
+

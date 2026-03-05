@@ -1,5 +1,5 @@
 import { EventEmitter } from 'events';
-import { Readable as ReadableStream } from 'stream';
+import { Readable } from 'stream';
 import { inherits, inspect } from 'util';
 import { utf7 } from './utils/utf7';
 
@@ -25,7 +25,7 @@ const CH_LF = 10,
   RE_SEARCH_MODSEQ = /^(.+) \(MODSEQ (.+?)\)$/i,
   RE_LWS_ONLY = /^[ \t]*$/;
 
-function Parser(stream: NodeJS.ReadableStream, debug?: (message: string) => void) {
+function ParserImpl(stream: NodeJS.ReadableStream, debug?: (message: string) => void) {
   EventEmitter.call(this);
 
   this._stream = undefined;
@@ -50,14 +50,14 @@ function Parser(stream: NodeJS.ReadableStream, debug?: (message: string) => void
 
   process.nextTick(this._cbReadable);
 }
-inherits(Parser, EventEmitter);
+inherits(ParserImpl, EventEmitter);
 
-Parser.prototype.setStream = function (stream) {
+ParserImpl.prototype.setStream = function (stream) {
   if (this._stream)
     this._stream.removeListener('readable', this._cbReadable);
 
   if (/^v0\.8\./.test(process.version)) {
-    this._stream = (new ReadableStream()).wrap(stream);
+    this._stream = (new Readable()).wrap(stream);
 
     // since Readable.wrap() proxies events, we need to remove at least the
     // proxied 'error' event since this can cause problems and Parser doesn't
@@ -69,14 +69,14 @@ Parser.prototype.setStream = function (stream) {
   this._stream.on('readable', this._cbReadable);
 };
 
-Parser.prototype._tryread = function (readSize) {
+ParserImpl.prototype._tryread = function (readSize) {
   if (this._stream.readable) {
     var chunk = this._stream.read(readSize);
     chunk && this._parse(chunk);
   }
 };
 
-Parser.prototype._parse = function (data) {
+ParserImpl.prototype._parse = function (data) {
   var i = 0, datalen = data.length, idxlf;
 
   if (this._literallen > 0) {
@@ -155,7 +155,7 @@ Parser.prototype._parse = function (data) {
     this._tryread();
 };
 
-Parser.prototype._resTagged = function () {
+ParserImpl.prototype._resTagged = function () {
   var taggedMatch;
   if (taggedMatch = RE_LITERAL.exec(this._buffer)) {
     // non-BODY literal -- buffer it
@@ -175,13 +175,13 @@ Parser.prototype._resTagged = function () {
     this._buffer = '';
 };
 
-Parser.prototype._resUntagged = function () {
+ParserImpl.prototype._resUntagged = function () {
   var untaggedMatch;
   if (untaggedMatch = RE_BODYLITERAL.exec(this._buffer)) {
     // BODY literal -- stream it
     var which = untaggedMatch[1], size = parseInt(untaggedMatch[2], 10);
     this._literallen = size;
-    this._body = new ReadableStream();
+    this._body = new Readable();
     this._body._readableState.sync = false;
     this._body._read = EMPTY_READCB;
     untaggedMatch = RE_SEQNO.exec(this._buffer);
@@ -271,7 +271,7 @@ Parser.prototype._resUntagged = function () {
     this._buffer = '';
 };
 
-Parser.prototype._resContinue = function () {
+ParserImpl.prototype._resContinue = function () {
   var continueMatch = RE_CONTINUE.exec(this._buffer),
     textCode,
     text;
@@ -434,7 +434,7 @@ function parseFetch(text, literals = [], seqno) {
     else if (m = RE_BODYINLINEKEY.exec(list[i])) {
       // a body was sent as a non-literal
       val = Buffer.from('' + val);
-      body = new ReadableStream();
+      body = new Readable();
       body._readableState.sync = false;
       body._read = EMPTY_READCB;
       this.emit('body', body, {
@@ -1015,10 +1015,6 @@ function parseHeader(str: string, noDecode = false): Record<string, string[]> {
 type ParserDebug = (message: string) => void;
 type ImapPrimitive = string | number | boolean | null;
 type ImapValue = ImapPrimitive | Date | ImapValue[] | { [key: string]: ImapValue };
-type ParserConstructor = {
-  new(stream: NodeJS.ReadableStream, debug?: ParserDebug): NodeJS.EventEmitter;
-  (stream: NodeJS.ReadableStream, debug?: ParserDebug): void;
-};
 type ParseExprFn = (
   expressionSource: string | { str: string },
   literals?: Array<string | Buffer>,
@@ -1035,16 +1031,7 @@ type ParseBodyStructureFn = (
 type ParseEnvelopeAddressesFn = (list: ImapValue) => ImapValue;
 type ParseHeaderFn = (str: string, noDecode?: boolean) => Record<string, string[]>;
 
-const ParserExport = Parser as ParserConstructor;
-const parseExprExport = parseExpr as ParseExprFn;
-const parseEnvelopeAddressesExport = parseEnvelopeAddresses as ParseEnvelopeAddressesFn;
-const parseBodyStructureExport = parseBodyStructure as ParseBodyStructureFn;
-const parseHeaderExport = parseHeader as ParseHeaderFn;
+const Parser = ParserImpl;
+export { Parser, parseExpr, parseEnvelopeAddresses, parseBodyStructure, parseHeader };
 
-export {
-  ParserExport as Parser,
-  parseExprExport as parseExpr,
-  parseEnvelopeAddressesExport as parseEnvelopeAddresses,
-  parseBodyStructureExport as parseBodyStructure,
-  parseHeaderExport as parseHeader,
-};
+

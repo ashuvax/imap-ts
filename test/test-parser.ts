@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import * as crypto from 'node:crypto';
+import crypto from 'node:crypto';
 import { Readable } from 'node:stream';
 import { inspect } from 'node:util';
 import { Parser } from '../lib/Parser';
@@ -9,12 +9,6 @@ var CR = '\r', LF = '\n', CRLF = CR + LF;
 type ParserPrimitive = string | number | boolean | null | undefined;
 type ParserEventValue = ParserPrimitive | Date | ParserEventValue[] | { [key: string]: ParserEventValue };
 type ParserBodyInfo = { seqno: number; which: string; size: number };
-type ParserEmitter = NodeJS.EventEmitter & {
-  on(event: 'tagged' | 'untagged' | 'continue', listener: (info: ParserEventValue) => void): ParserEmitter;
-  on(event: 'other', listener: (line: string) => void): ParserEmitter;
-  on(event: 'body', listener: (stream: NodeJS.ReadableStream, info: ParserBodyInfo) => void): ParserEmitter;
-};
-type ParserCtor = new (stream: Readable, debug?: (message: string) => void) => ParserEmitter;
 type ParserCase = {
   source: string[];
   expected: ParserEventValue[];
@@ -578,9 +572,7 @@ type ParserCase = {
 ].forEach(function (v: ParserCase) {
   const ss = new Readable({ read() { } });
   const result: ParserEventValue[] = [];
-
-  const ParserConstructor = Parser as ParserCtor;
-  const p = Reflect.construct(ParserConstructor, [ss, undefined]);
+  const p = Reflect.construct(Parser, [ss, undefined]);
   p.on('tagged', function (info: ParserEventValue) {
     result.push(info);
   });
@@ -643,3 +635,5 @@ function makeMsg(what: string, msg: string) {
 }
 
 export { };
+
+

@@ -51,7 +51,7 @@ server.listen(0, '127.0.0.1', () => {
     imap.on('ready', () => {
         imap.openBox('INBOX', true, () => {
             const fetchReq = imap.seq.fetch(1, { bodies: ['TEXT'] });
-            fetchReq.on('message', (message: { on: (event: string, listener: (...args: never[]) => void) => void }) => {
+            fetchReq.on('message', (message: NodeJS.EventEmitter) => {
                 message.on('body', (stream: NodeJS.ReadableStream, info: BodyInfo) => {
                     bodyInfo = info;
                     stream.on('data', (chunk: Buffer) => {
@@ -87,3 +87,6 @@ process.once('exit', () => {
 });
 
 export { };
+
+
+
